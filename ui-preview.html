@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>יומן משפחתי — הדמיית ממשק</title>
+  <style>
+    :root {
+      --ink: #192334;
+      --muted: #7a8494;
+      --line: #e8edf3;
+      --surface: #fff;
+      --canvas: #f5f7fb;
+      --brand: #5269d7;
+      --brand-soft: #eef0ff;
+      font-family: "Segoe UI", Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); background: var(--canvas); }
+    button, input, select, textarea { font: inherit; }
+    button { cursor: pointer; }
+    .app { min-height: 100vh; display: grid; grid-template-columns: 238px minmax(0, 1fr); }
+    .sidebar {
+      display: flex; flex-direction: column; gap: 28px; padding: 25px 17px;
+      background: var(--surface); border-inline-end: 1px solid var(--line);
+    }
+    .brand { display: flex; align-items: center; gap: 11px; padding: 0 9px; font-size: 16px; font-weight: 750; }
+    .brand-mark {
+      display: grid; place-items: center; width: 35px; height: 35px; border-radius: 11px;
+      color: #fff; background: var(--brand); font-size: 18px;
+    }
+    .nav-label { margin: 0 11px 9px; color: #9aa3b0; font-size: 11px; font-weight: 700; letter-spacing: .06em; }
+    .nav { display: grid; gap: 5px; }
+    .nav a {
+      display: flex; align-items: center; gap: 11px; padding: 10px 12px; border-radius: 9px;
+      color: #697487; font-size: 13px; text-decoration: none;
+    }
+    .nav a.active { color: var(--brand); background: var(--brand-soft); font-weight: 650; }
+    .nav-icon { width: 19px; text-align: center; font-size: 16px; }
+    .sidebar-bottom { margin-top: auto; }
+    .family-card { padding: 15px; border: 1px solid var(--line); border-radius: 12px; background: #fbfcff; }
+    .family-title { margin: 0 0 12px; font-size: 12px; font-weight: 700; }
+    .family-members { display: flex; align-items: center; }
+    .avatar {
+      display: grid; place-items: center; flex: 0 0 auto; width: 30px; height: 30px;
+      margin-inline-start: -5px; border: 2px solid #fff; border-radius: 50%;
+      color: #5363a8; background: #e6eaff; font-size: 10px; font-weight: 700;
+    }
+    .avatar:first-child { margin-inline-start: 0; }
+    .member-note { margin-top: 10px; color: var(--muted); font-size: 11px; }
+    .profile { display: flex; align-items: center; gap: 9px; margin-top: 16px; padding: 9px 5px 0; }
+    .profile .avatar { width: 34px; height: 34px; margin: 0; font-size: 11px; }
+    .profile-name { font-size: 12px; font-weight: 650; }
+    .profile-role { margin-top: 3px; color: var(--muted); font-size: 10px; }
+
+    main { min-width: 0; padding: 27px clamp(18px, 3.6vw, 50px) 42px; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 34px; }
+    .crumb { color: var(--muted); font-size: 12px; }
+    .top-actions { display: flex; align-items: center; gap: 9px; }
+    .icon-button, .language-button, .secondary-button, .primary-button {
+      min-height: 38px; border: 1px solid var(--line); border-radius: 9px; background: #fff; color: var(--ink);
+    }
+    .icon-button { width: 39px; font-size: 16px; }
+    .language-button, .secondary-button { padding: 0 12px; font-size: 12px; }
+    .primary-button {
+      display: inline-flex; align-items: center; gap: 7px; padding: 0 14px;
+      border-color: var(--brand); color: #fff; background: var(--brand); font-size: 12px; font-weight: 650;
+    }
+    .primary-button:hover { background: #4058c7; }
+    .heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; margin-bottom: 22px; }
+    h1 { margin: 0; font-size: clamp(24px, 3vw, 31px); letter-spacing: -.03em; }
+    .subtitle { margin: 7px 0 0; color: var(--muted); font-size: 13px; }
+    .week-picker { display: flex; align-items: center; gap: 8px; }
+    .week-picker button { width: 35px; height: 35px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+    .week-label { min-width: 145px; text-align: center; font-size: 12px; font-weight: 650; }
+    .summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 17px; }
+    .summary-text { color: var(--muted); font-size: 12px; }
+    .summary-text strong { color: var(--ink); font-size: 14px; }
+    .summary-tools { display: flex; gap: 8px; }
+    .search {
+      width: 200px; height: 36px; padding: 0 11px; border: 1px solid var(--line);
+      border-radius: 8px; outline: none; background: #fff; font-size: 12px;
+    }
+    .search:focus { border-color: #a8b2ef; }
+    .calendar-frame { overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+    .calendar { min-width: 1020px; }
+    .calendar-row { display: grid; grid-template-columns: 115px repeat(7, minmax(128px, 1fr)); }
+    .calendar-row + .calendar-row { border-top: 1px solid var(--line); }
+    .calendar-cell { min-width: 0; padding: 10px; border-inline-start: 1px solid var(--line); }
+    .calendar-cell:last-child { border-inline-start: 0; }
+    .day-heading { min-height: 62px; display: flex; flex-direction: column; justify-content: center; gap: 5px; text-align: center; }
+    .day-name { color: var(--muted); font-size: 11px; }
+    .day-date { font-size: 13px; font-weight: 700; }
+    .day-heading.today .day-date { display: inline-grid; place-items: center; align-self: center; width: 27px; height: 27px; border-radius: 50%; color: #fff; background: var(--brand); }
+    .period-label {
+      display: flex; align-items: flex-start; gap: 8px; min-height: 142px; padding: 14px 12px;
+      color: #566175; background: #fafbfe; font-size: 12px; font-weight: 650;
+    }
+    .period-icon { color: var(--brand); font-size: 15px; }
+    .period-cell { min-height: 142px; }
+    .event-list { display: grid; align-content: start; gap: 7px; }
+    .event {
+      padding: 9px; border: 1px solid #e4e8fc; border-inline-start: 3px solid var(--brand);
+      border-radius: 8px; background: #f7f8ff;
+    }
+    .event-time { margin-bottom: 5px; color: #5869bd; font-size: 10px; font-weight: 700; }
+    .event-description { font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; }
+    .event-creator { margin-top: 7px; color: var(--muted); font-size: 10px; }
+    .empty-cell { min-height: 120px; }
+    .footnote { margin: 12px 2px 0; color: #929baa; font-size: 10px; }
+    .backdrop { position: fixed; inset: 0; display: none; place-items: center; padding: 18px; background: #17203366; }
+    .backdrop.open { display: grid; }
+    .modal { width: min(100%, 430px); padding: 22px; border-radius: 14px; background: #fff; box-shadow: 0 20px 60px #17203333; }
+    .modal h2 { margin: 0 0 17px; font-size: 18px; }
+    .field { display: grid; gap: 6px; margin-bottom: 13px; }
+    .field label { color: #5f6b7d; font-size: 11px; }
+    .field input, .field textarea, .field select { width: 100%; padding: 9px; border: 1px solid var(--line); border-radius: 8px; }
+    .field textarea { min-height: 70px; resize: vertical; }
+    .time-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .modal-actions { display: flex; gap: 8px; margin-top: 17px; }
+    .no-scroll { overflow: hidden; }
+    @media (max-width: 820px) {
+      .app { grid-template-columns: 1fr; }
+      .sidebar { gap: 12px; padding: 12px 15px; border-inline-end: 0; border-bottom: 1px solid var(--line); }
+      .brand { padding: 0; }
+      .sidebar > div:nth-child(2), .sidebar-bottom { display: none; }
+      main { padding-top: 19px; }
+      .topbar { margin-bottom: 24px; }
+    }
+    @media (max-width: 560px) {
+      .heading { align-items: flex-start; flex-direction: column; }
+      .week-picker { align-self: stretch; justify-content: space-between; }
+      .summary { align-items: flex-start; flex-direction: column; }
+      .summary-tools, .search { width: 100%; }
+      .topbar { align-items: flex-start; }
+      .crumb { padding-top: 10px; }
+      .top-actions { gap: 5px; }
+      .icon-button { width: 34px; }
+      .language-button { padding: 0 8px; }
+      .primary-button { padding: 0 9px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark">מ</span><span data-t="brand">יומן משפחתי</span></div>
+      <div>
+        <p class="nav-label" data-t="workspace">משפחת מתתיהו</p>
+        <nav class="nav" aria-label="ניווט ראשי">
+          <a class="active" href="#"><span class="nav-icon">▦</span><span data-t="calendar">יומן שבועי</span></a>
+          <a href="#"><span class="nav-icon">◉</span><span data-t="members">בני המשפחה</span></a>
+        </nav>
+      </div>
+      <div class="sidebar-bottom">
+        <div class="family-card">
+          <p class="family-title" data-t="familyMembers">בני המשפחה</p>
+          <div class="family-members" aria-label="5 בני משפחה">
+            <span class="avatar">מ</span><span class="avatar">ד</span><span class="avatar">נ</span><span class="avatar">א</span><span class="avatar">+1</span>
+          </div>
+          <div class="member-note" data-t="sharedCalendar">כולם רואים את היומן המשותף</div>
+        </div>
+        <div class="profile"><span class="avatar">מ</span><div><div class="profile-name" data-t="admin">מנהל המשפחה</div><div class="profile-role" data-t="administrator">מנהל מערכת</div></div></div>
+      </div>
+    </aside>
+
+    <main>
+      <header class="topbar">
+        <div class="crumb"><span data-t="workspace">משפחת מתתיהו</span> <span aria-hidden="true">/</span> <span data-t="calendar">יומן שבועי</span></div>
+        <div class="top-actions">
+          <button class="icon-button" type="button" aria-label="התראות" title="התראות">♧</button>
+          <button class="language-button" id="languageButton" type="button">English</button>
+          <button class="primary-button" id="newEntryButton" type="button"><span>＋</span><span data-t="newEntry">הוספת אירוע</span></button>
+        </div>
+      </header>
+
+      <section class="heading">
+        <div>
+          <h1 data-t="pageTitle">היומן השבועי של המשפחה</h1>
+          <p class="subtitle" data-t="pageSubtitle">לוח משותף לכל בני המשפחה.</p>
+        </div>
+        <div class="week-picker" aria-label="בחירת שבוע">
+          <button id="previousWeek" type="button" aria-label="השבוע הקודם">‹</button>
+          <span class="week-label" id="weekLabel">20–26 בדצמבר, 2026</span>
+          <button id="nextWeek" type="button" aria-label="השבוע הבא">›</button>
+          <button class="secondary-button" id="thisWeekButton" type="button" data-t="thisWeek">השבוע</button>
+        </div>
+      </section>
+
+      <section class="summary">
+        <div class="summary-text"><strong id="entryCount">6</strong> <span data-t="entriesThisWeek">אירועים השבוע</span> · <span data-t="allFamilyCanSee">כל בני המשפחה יכולים לראות</span></div>
+        <div class="summary-tools"><input class="search" id="searchInput" type="search" placeholder="חיפוש ביומן..." aria-label="חיפוש ביומן"></div>
+      </section>
+
+      <section class="calendar-frame" aria-label="יומן שבועי">
+        <div class="calendar">
+          <div class="calendar-row" id="dayHeaders"></div>
+          <div class="calendar-row" data-period="morning"><div class="calendar-cell period-label"><span class="period-icon">☀</span><span data-t="morning">בוקר</span></div></div>
+          <div class="calendar-row" data-period="lunch"><div class="calendar-cell period-label"><span class="period-icon">◷</span><span data-t="lunch">צהריים</span></div></div>
+          <div class="calendar-row" data-period="evening"><div class="calendar-cell period-label"><span class="period-icon">☾</span><span data-t="evening">ערב</span></div></div>
+        </div>
+      </section>
+      <p class="footnote" data-t="demoNote">הדמיה בלבד — האירועים לדוגמה אינם נשמרים לאחר רענון.</p>
+    </main>
+  </div>
+
+  <div class="backdrop" id="modalBackdrop">
+    <form class="modal" id="entryForm" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <h2 id="modalTitle" data-t="newEntry">הוספת אירוע</h2>
+      <div class="field"><label for="description" data-t="description">תיאור</label><textarea id="description" required maxlength="180"></textarea></div>
+      <div class="field"><label for="entryDate" data-t="date">תאריך</label><select id="entryDate" required></select></div>
+      <div class="time-fields">
+        <div class="field"><label for="startTime" data-t="startTime">שעת התחלה</label><input id="startTime" type="time" value="09:00" required></div>
+        <div class="field"><label for="endTime" data-t="endTime">שעת סיום</label><input id="endTime" type="time" value="10:00" required></div>
+      </div>
+      <div class="field"><label for="timePeriod" data-t="timePeriod">חלק ביום</label>
+        <select id="timePeriod"><option value="morning" data-t="morning">בוקר</option><option value="lunch" data-t="lunch">צהריים</option><option value="evening" data-t="evening">ערב</option></select>
+      </div>
+      <div class="modal-actions"><button class="primary-button" type="submit" data-t="add">הוספה</button><button class="secondary-button" id="cancelButton" type="button" data-t="cancel">ביטול</button></div>
+    </form>
+  </div>
+
+  <script>
+    const copy = {
+      he: {
+        brand: "יומן משפחתי", workspace: "משפחת מתתיהו", calendar: "יומן שבועי", members: "בני המשפחה",
+        familyMembers: "בני המשפחה", sharedCalendar: "כולם רואים את היומן המשותף", admin: "מנהל המשפחה",
+        administrator: "מנהל מערכת", newEntry: "הוספת אירוע", pageTitle: "היומן השבועי של המשפחה",
+        pageSubtitle: "לוח משותף לכל בני המשפחה.", thisWeek: "השבוע", entriesThisWeek: "אירועים השבוע",
+        allFamilyCanSee: "כל בני המשפחה יכולים לראות", morning: "בוקר", lunch: "צהריים", evening: "ערב",
+        demoNote: "הדמיה בלבד — האירועים לדוגמה אינם נשמרים לאחר רענון.", description: "תיאור", date: "תאריך",
+        startTime: "שעת התחלה", endTime: "שעת סיום", timePeriod: "חלק ביום", add: "הוספה", cancel: "ביטול",
+        search: "חיפוש ביומן...", noEntries: "אין אירועים", creators: ["נוצר על ידי מיכל", "נוצר על ידי דניאל", "נוצר על ידי נועה", "נוצר על ידי איתן"],
+        days: ["יום א׳", "יום ב׳", "יום ג׳", "יום ד׳", "יום ה׳", "יום ו׳", "שבת"],
+        events: ["ארוחת בוקר משפחתית", "קניות לבית", "איסוף מבית הספר", "ארוחת ערב אצל סבתא", "סידורים משפחתיים", "זמן משותף"]
+      },
+      en: {
+        brand: "Family Calendar", workspace: "Matityahue Family", calendar: "Weekly calendar", members: "Family members",
+        familyMembers: "Family members", sharedCalendar: "Everyone sees the shared calendar", admin: "Family administrator",
+        administrator: "Administrator", newEntry: "Add event", pageTitle: "The family's weekly calendar",
+        pageSubtitle: "One shared schedule for the whole family.", thisWeek: "This week", entriesThisWeek: "events this week",
+        allFamilyCanSee: "Visible to the whole family", morning: "Morning", lunch: "Lunch", evening: "Evening",
+        demoNote: "UI preview only — sample events are not saved after refresh.", description: "Description", date: "Date",
+        startTime: "Start time", endTime: "End time", timePeriod: "Time of day", add: "Add event", cancel: "Cancel",
+        search: "Search calendar...", noEntries: "No events", creators: ["Added by Michal", "Added by Daniel", "Added by Noa", "Added by Eitan"],
+        days: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+        events: ["Family breakfast", "Grocery shopping", "School pickup", "Dinner at Grandma's", "Family errands", "Family time"]
+      }
+    };
+    const entries = [
+      { day: 0, week: 0, period: "morning", start: "08:00", end: "08:30", text: 0, creator: 0 },
+      { day: 1, week: 0, period: "lunch", start: "13:00", end: "14:00", text: 1, creator: 1 },
+      { day: 2, week: 0, period: "morning", start: "07:30", end: "08:00", text: 2, creator: 2 },
+      { day: 3, week: 0, period: "evening", start: "19:00", end: "20:30", text: 3, creator: 0 },
+      { day: 4, week: 0, period: "lunch", start: "12:30", end: "13:30", text: 4, creator: 3 },
+      { day: 5, week: 0, period: "evening", start: "18:00", end: "19:00", text: 5, creator: 1 }
+    ];
+    let language = "he";
+    let weekOffset = 0;
+    const weekStart = new Date(2026, 11, 20);
+    const t = (key) => copy[language][key];
+    const pad = (value) => String(value).padStart(2, "0");
+    const keyForDate = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+    const dateAt = (day) => new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + weekOffset * 7 + day);
+    const safe = (value) => String(value).replace(/[&<>"']/g, (char) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[char]);
+
+    function updateWeek() {
+      const start = dateAt(0);
+      const end = dateAt(6);
+      const locale = language === "he" ? "he-IL" : "en-US";
+      document.getElementById("weekLabel").textContent = language === "he"
+        ? `${start.getDate()}–${end.getDate()} ${start.toLocaleDateString(locale, { month: "long" })}, ${start.getFullYear()}`
+        : `${start.toLocaleDateString(locale, { month: "long" })} ${start.getDate()}–${end.getDate()}, ${start.getFullYear()}`;
+    }
+
+    function updateDateOptions() {
+      const select = document.getElementById("entryDate");
+      select.innerHTML = Array.from({ length: 7 }, (_, day) => {
+        const date = dateAt(day);
+        const label = date.toLocaleDateString(language === "he" ? "he-IL" : "en-US", { weekday: "long", day: "numeric", month: "short" });
+        return `<option value="${keyForDate(date)}">${safe(label)}</option>`;
+      }).join("");
+    }
+
+    function renderCalendar() {
+      const header = document.getElementById("dayHeaders");
+      const corner = `<div class="calendar-cell day-heading"></div>`;
+      header.innerHTML = corner + Array.from({ length: 7 }, (_, day) => {
+        const date = dateAt(day);
+        const isToday = weekOffset === 0 && day === 2;
+        return `<div class="calendar-cell day-heading${isToday ? " today" : ""}">
+          <span class="day-name">${safe(t("days")[day])}</span><span class="day-date">${date.getDate()}</span>
+        </div>`;
+      }).join("");
+
+      document.querySelectorAll(".calendar-row[data-period]").forEach((row) => {
+        const period = row.dataset.period;
+        const cells = Array.from({ length: 7 }, (_, day) => {
+          const dateKey = keyForDate(dateAt(day));
+          const search = document.getElementById("searchInput").value.trim().toLocaleLowerCase();
+          const dayEntries = entries.filter((entry) => {
+            const entryDate = entry.date || keyForDate(dateAt(entry.day));
+            const description = typeof entry.text === "number" ? t("events")[entry.text] : entry.text;
+            return entry.week === weekOffset && entryDate === dateKey && entry.period === period
+              && (!search || description.toLocaleLowerCase().includes(search));
+          }).sort((a, b) => a.start.localeCompare(b.start));
+          const cards = dayEntries.map((entry) => {
+            const description = typeof entry.text === "number" ? t("events")[entry.text] : entry.text;
+            const creator = typeof entry.creator === "number" ? t("creators")[entry.creator] : entry.creator;
+            return `<article class="event">
+              <div class="event-time">${safe(entry.start)}–${safe(entry.end)}</div>
+              <div class="event-description">${safe(description)}</div>
+              <div class="event-creator">${safe(creator)}</div>
+            </article>`;
+          }).join("");
+          return `<div class="calendar-cell period-cell">${cards ? `<div class="event-list">${cards}</div>` : `<div class="empty-cell" aria-hidden="true"></div>`}</div>`;
+        }).join("");
+        row.innerHTML = `<div class="calendar-cell period-label"><span class="period-icon">${period === "morning" ? "☀" : period === "lunch" ? "◷" : "☾"}</span><span data-t="${period}">${t(period)}</span></div>` + cells;
+      });
+      document.getElementById("entryCount").textContent = entries.filter((entry) => entry.week === weekOffset).length;
+    }
+
+    function applyLanguage() {
+      document.documentElement.lang = language;
+      document.documentElement.dir = language === "he" ? "rtl" : "ltr";
+      document.querySelectorAll("[data-t]").forEach((element) => {
+        const translated = t(element.dataset.t);
+        if (translated) element.textContent = translated;
+      });
+      document.getElementById("languageButton").textContent = language === "he" ? "English" : "עברית";
+      document.getElementById("searchInput").placeholder = t("search");
+      document.querySelector(".nav").setAttribute("aria-label", language === "he" ? "ניווט ראשי" : "Main navigation");
+      document.querySelector(".week-picker").setAttribute("aria-label", language === "he" ? "בחירת שבוע" : "Choose week");
+      document.querySelector(".icon-button").setAttribute("aria-label", language === "he" ? "התראות" : "Notifications");
+      updateWeek();
+      updateDateOptions();
+      renderCalendar();
+    }
+
+    document.getElementById("languageButton").addEventListener("click", () => {
+      language = language === "he" ? "en" : "he";
+      applyLanguage();
+    });
+    document.getElementById("previousWeek").addEventListener("click", () => { weekOffset--; updateWeek(); updateDateOptions(); renderCalendar(); });
+    document.getElementById("nextWeek").addEventListener("click", () => { weekOffset++; updateWeek(); updateDateOptions(); renderCalendar(); });
+    document.getElementById("thisWeekButton").addEventListener("click", () => { weekOffset = 0; updateWeek(); updateDateOptions(); renderCalendar(); });
+    document.getElementById("searchInput").addEventListener("input", renderCalendar);
+
+    const backdrop = document.getElementById("modalBackdrop");
+    function closeModal() {
+      backdrop.classList.remove("open");
+      document.body.classList.remove("no-scroll");
+    }
+    document.getElementById("newEntryButton").addEventListener("click", () => {
+      updateDateOptions();
+      backdrop.classList.add("open");
+      document.body.classList.add("no-scroll");
+      document.getElementById("description").focus();
+    });
+    document.getElementById("cancelButton").addEventListener("click", closeModal);
+    backdrop.addEventListener("click", (event) => { if (event.target === backdrop) closeModal(); });
+    document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeModal(); });
+    document.getElementById("entryForm").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const start = document.getElementById("startTime").value;
+      const end = document.getElementById("endTime").value;
+      if (start >= end) {
+        document.getElementById("endTime").setCustomValidity(language === "he" ? "שעת הסיום צריכה להיות אחרי שעת ההתחלה." : "End time must be after start time.");
+        document.getElementById("endTime").reportValidity();
+        return;
+      }
+      document.getElementById("endTime").setCustomValidity("");
+      entries.push({
+        date: document.getElementById("entryDate").value,
+        week: weekOffset,
+        period: document.getElementById("timePeriod").value,
+        start,
+        end,
+        text: document.getElementById("description").value.trim(),
+        creator: language === "he" ? "נוצר על ידי מנהל המשפחה" : "Added by family administrator"
+      });
+      event.currentTarget.reset();
+      closeModal();
+      renderCalendar();
+    });
+    applyLanguage();
+  </script>
+</body>
+</html>
