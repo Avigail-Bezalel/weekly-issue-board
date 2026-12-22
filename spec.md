@@ -14,6 +14,7 @@ Build a bilingual system of permission-based weekly boards and scheduled items. 
 - The board owner grants access to specific users; users can open only boards for which they have permission.
 - Users can email a link to a board or an individual item. Opening a link does not bypass board permissions.
 - The main view is a weekly calendar grid, with days as columns and Morning, Lunch/Afternoon, and Evening as rows.
+- Saturday (Shabbat) is shaded gray. Creating an item dated Saturday prompts a localized warning; confirmation creates the item, while cancellation leaves the form open and creates nothing.
 - Users can choose Hebrew or Gregorian as the primary calendar system; both date formats are always displayed.
 - Each board item starts as a free-text description and has a date, start time, and end time.
 - Each item shows its creator's name at the beginning of the item, near its time; do not prefix the name with “Added by”.
@@ -35,6 +36,7 @@ Build a bilingual system of permission-based weekly boards and scheduled items. 
 7. Show the weekly calendar as days by Morning, Lunch/Afternoon, and Evening; support Hebrew RTL and English LTR.
 8. Let users choose Hebrew or Gregorian as the primary calendar system, while always showing both date formats.
 9. Leave user-defined subjects and objects as a later enhancement; their exact meaning and behavior need clarification.
+10. Shade Saturday gray. Before saving an item dated Saturday, show a language-specific warning with confirm and cancel buttons; cancel must not create the item.
 
 ## 4. Proposed board and item fields / שדות מוצעים ללוחות ולפריטים
 
@@ -69,6 +71,7 @@ Build a bilingual system of permission-based weekly boards and scheduled items. 
 - Every item shows its creator's display name at the beginning, near the time, without an “Added by” label.
 - Users can email a link to a board or item; a link does not grant unauthorized access.
 - Selecting another week shows that week's items rather than mixing weeks.
+- Saturday is visibly shaded gray, and creating an item for Saturday requires confirmation in the selected interface language; cancelling preserves the form without creating the item.
 - Hebrew and English labels are available, with RTL layout in Hebrew and LTR layout in English.
 - Users can choose Hebrew or Gregorian as the primary calendar system, but both Hebrew and Gregorian dates remain visible in either mode. Hebrew dates use Hebrew letters (e.g. ד׳ בטבת), not Arabic numerals.
 - Missing descriptions, dates, or times are rejected with clear validation feedback.
@@ -80,6 +83,7 @@ Build a bilingual system of permission-based weekly boards and scheduled items. 
 - Does each user get a Private board, or is the Private board only for the owner?
 - Can the board owner edit or delete any user's items, or only their own?
 - Does emailing a board link simply share the link, or should it also let the owner grant access to the recipient?
+- For future event sharing by email, should recipients be selected from board members or entered by email, and should the message include event details, a link, or both?
 - What do “subjects and objects” mean in the later version: categories, people/things attached to entries, or something else?
 - Should the first version include comments (discussion under an item), attachments (files/photos), or notifications (email reminders or change alerts)? These can all be left out of the MVP.
 - Where should the application be hosted so users can access it online? This is the deployment target; it can be decided later.
@@ -99,3 +103,5 @@ Build a bilingual system of permission-based weekly boards and scheduled items. 
 After the boards are ready and in use, consider adding a chatbot that answers questions using recorded board data. Example: “Did I miss gymnastics class? How many times?”
 
 To answer attendance questions accurately, the system will need recorded attendance/absence information or another verified data source. This is a future enhancement, not part of the initial MVP.
+
+Add a dedicated in-app action to share an individual event by email with selected people. This is a future enhancement, distinct from the MVP's existing board/item link-sharing flow; recipient selection and email contents still need to be decided. Any event link must continue to respect board permissions.

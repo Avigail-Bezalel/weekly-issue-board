@@ -90,6 +90,7 @@
     .calendar-row + .calendar-row { border-top: 1px solid var(--line); }
     .calendar-cell { min-width: 0; padding: 10px; border-inline-start: 1px solid var(--line); }
     .calendar-cell:last-child { border-inline-start: 0; }
+    .calendar-cell.sabbath-day { background: #eceff1; }
     .day-heading { min-height: 76px; display: flex; flex-direction: column; justify-content: center; gap: 4px; text-align: center; }
     .day-name { color: var(--muted); font-size: 11px; }
     .day-date { font-size: 12px; font-weight: 700; }
@@ -107,6 +108,9 @@
       border-radius: 8px; background: #f7f8ff;
     }
     .event-meta { display: flex; align-items: center; justify-content: space-between; gap: 5px; margin-bottom: 5px; }
+    .event-tools { display: flex; align-items: center; gap: 4px; }
+    .share-button { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; color: var(--muted); background: transparent; font-size: 13px; }
+    .share-button:hover { color: var(--brand); background: var(--brand-soft); }
     .event-time { color: #5869bd; font-size: 10px; font-weight: 700; }
     .event-description { font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; }
     .event-creator { color: var(--muted); font-size: 10px; font-weight: 600; }
@@ -123,6 +127,12 @@
     .field textarea { min-height: 70px; resize: vertical; }
     .time-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .modal-actions { display: flex; gap: 8px; margin-top: 17px; }
+    .warning-backdrop { position: fixed; z-index: 20; inset: 0; display: none; place-items: center; padding: 18px; background: #17203366; }
+    .warning-backdrop.open { display: grid; }
+    .warning-modal { width: min(100%, 390px); padding: 20px; border-radius: 14px; background: #fff; box-shadow: 0 20px 60px #17203333; }
+    .warning-modal p { margin: 0; line-height: 1.5; }
+    .future-note { padding: 10px 12px; border-radius: 8px; color: #566175; background: #f1f3f5; font-size: 12px; line-height: 1.5; }
+    .share-modal input:disabled { color: var(--muted); background: #f5f6f8; }
     .no-scroll { overflow: hidden; }
     @media (max-width: 820px) {
       .app { grid-template-columns: 1fr; }
@@ -211,7 +221,7 @@
         </div>
       </section>
 
-      <section class="calendar-frame" aria-label="יומן שבועי">
+      <section class="calendar-frame" id="calendarFrame" aria-label="יומן שבועי">
         <div class="calendar">
           <div class="calendar-row" id="dayHeaders"></div>
           <div class="calendar-row" data-period="morning"><div class="calendar-cell period-label"><span class="period-icon">☀</span><span data-t="morning">בוקר</span></div></div>
@@ -238,6 +248,30 @@
       <div class="modal-actions"><button class="primary-button" type="submit" data-t="add">הוספה</button><button class="secondary-button" id="cancelButton" type="button" data-t="cancel">ביטול</button></div>
     </form>
   </div>
+  <div class="warning-backdrop" id="sabbathWarningBackdrop">
+    <section class="warning-modal" role="alertdialog" aria-modal="true" aria-labelledby="sabbathWarningText">
+      <p id="sabbathWarningText" data-t="sabbathWarning">שים לב שאתה יוצר אירוע בשבת</p>
+      <div class="modal-actions">
+        <button class="primary-button" id="confirmSaturday" type="button" data-t="confirm">אישור</button>
+        <button class="secondary-button" id="cancelSaturday" type="button" data-t="cancel">ביטול</button>
+      </div>
+    </section>
+  </div>
+  <div class="backdrop" id="shareBackdrop">
+    <section class="modal share-modal" role="dialog" aria-modal="true" aria-labelledby="shareTitle">
+      <h2 id="shareTitle" data-t="shareEvent">שיתוף אירוע בדוא״ל</h2>
+      <p id="shareEventSummary"></p>
+      <div class="field">
+        <label for="shareRecipients" data-t="shareRecipients">נמענים</label>
+        <input id="shareRecipients" type="text" disabled placeholder="בחירת בני משפחה">
+      </div>
+      <p class="future-note" data-t="shareFutureNote">תכנון עתידי — ההדמיה אינה שולחת מיילים.</p>
+      <div class="modal-actions">
+        <button class="primary-button" type="button" disabled data-t="shareSend">שליחת מייל</button>
+        <button class="secondary-button" id="closeShareButton" type="button" data-t="close">סגירה</button>
+      </div>
+    </section>
+  </div>
 
   <script>
     const copy = {
@@ -251,6 +285,9 @@
         allFamilyCanSee: "כל בני המשפחה יכולים לראות", morning: "בוקר", lunch: "צהריים", evening: "ערב",
         demoNote: "הדמיה בלבד — האירועים לדוגמה אינם נשמרים לאחר רענון.", description: "תיאור", date: "תאריך",
         startTime: "שעת התחלה", endTime: "שעת סיום", timePeriod: "חלק ביום", add: "הוספה", cancel: "ביטול",
+        sabbathWarning: "שים לב שאתה יוצר אירוע בשבת", confirm: "אישור",
+        shareEvent: "שיתוף אירוע בדוא״ל", shareRecipients: "נמענים", shareRecipientsPlaceholder: "בחירת בני משפחה",
+        shareFutureNote: "תכנון עתידי — ההדמיה אינה שולחת מיילים.", shareSend: "שליחת מייל", close: "סגירה",
         search: "חיפוש ביומן...", noEntries: "אין אירועים", creators: ["מיכל", "דניאל", "נועה", "איתן"],
         days: ["יום א׳", "יום ב׳", "יום ג׳", "יום ד׳", "יום ה׳", "יום ו׳", "שבת"],
         events: ["ארוחת בוקר משפחתית", "קניות לבית", "איסוף מבית הספר", "ארוחת ערב אצל סבתא", "סידורים משפחתיים", "זמן משותף"]
@@ -265,6 +302,9 @@
         allFamilyCanSee: "Visible to the whole family", morning: "Morning", lunch: "Lunch", evening: "Evening",
         demoNote: "UI preview only — sample events are not saved after refresh.", description: "Description", date: "Date",
         startTime: "Start time", endTime: "End time", timePeriod: "Time of day", add: "Add event", cancel: "Cancel",
+        sabbathWarning: "Note: You are creating an event on Shabbat.", confirm: "OK",
+        shareEvent: "Share event by email", shareRecipients: "Recipients", shareRecipientsPlaceholder: "Choose people",
+        shareFutureNote: "Future plan — this preview does not send emails.", shareSend: "Send email", close: "Close",
         search: "Search calendar...", noEntries: "No events", creators: ["Michal", "Daniel", "Noa", "Eitan"],
         days: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
         events: ["Family breakfast", "Grocery shopping", "School pickup", "Dinner at Grandma's", "Family errands", "Family time"]
@@ -341,7 +381,8 @@
         const date = dateAt(day);
         const isToday = weekOffset === 0 && day === 2;
         const secondarySystem = calendarSystem === "hebrew" ? "gregorian" : "hebrew";
-        return `<div class="calendar-cell day-heading${isToday ? " today" : ""}">
+        const sabbathClass = date.getDay() === 6 ? " sabbath-day" : "";
+        return `<div class="calendar-cell day-heading${isToday ? " today" : ""}${sabbathClass}">
           <span class="day-name">${safe(t("days")[day])}</span>
           <span class="day-date">${safe(t(calendarSystem))}: ${safe(formatDate(date, calendarSystem, false))}</span>
           <span class="day-date-secondary">${safe(t(secondarySystem))}: ${safe(formatDate(date, secondarySystem, false))}</span>
@@ -362,12 +403,14 @@
           const cards = dayEntries.map((entry) => {
             const description = typeof entry.text === "number" ? t("events")[entry.text] : entry.text;
             const creator = typeof entry.creator === "number" ? t("creators")[entry.creator] : entry.creator;
+            const entryIndex = entries.indexOf(entry);
             return `<article class="event">
-              <div class="event-meta"><div class="event-creator">${safe(creator)}</div><div class="event-time">${safe(entry.start)}–${safe(entry.end)}</div></div>
+              <div class="event-meta"><div class="event-creator">${safe(creator)}</div><div class="event-tools"><div class="event-time">${safe(entry.start)}–${safe(entry.end)}</div><button class="share-button" type="button" data-share-entry="${entryIndex}" aria-label="${safe(t("shareEvent"))}" title="${safe(t("shareEvent"))}">✉</button></div></div>
               <div class="event-description">${safe(description)}</div>
             </article>`;
           }).join("");
-          return `<div class="calendar-cell period-cell">${cards ? `<div class="event-list">${cards}</div>` : `<div class="empty-cell" aria-hidden="true"></div>`}</div>`;
+          const sabbathClass = dateAt(day).getDay() === 6 ? " sabbath-day" : "";
+          return `<div class="calendar-cell period-cell${sabbathClass}">${cards ? `<div class="event-list">${cards}</div>` : `<div class="empty-cell" aria-hidden="true"></div>`}</div>`;
         }).join("");
         row.innerHTML = `<div class="calendar-cell period-label"><span class="period-icon">${period === "morning" ? "☀" : period === "lunch" ? "◷" : "☾"}</span><span data-t="${period}">${t(period)}</span></div>` + cells;
       });
@@ -383,6 +426,7 @@
       });
       document.getElementById("languageButton").textContent = language === "he" ? "English" : "עברית";
       document.getElementById("searchInput").placeholder = t("search");
+      document.getElementById("shareRecipients").placeholder = t("shareRecipientsPlaceholder");
       document.querySelector(".nav").setAttribute("aria-label", language === "he" ? "ניווט ראשי" : "Main navigation");
       document.querySelector(".week-picker").setAttribute("aria-label", language === "he" ? "בחירת שבוע" : "Choose week");
       document.querySelector(".icon-button").setAttribute("aria-label", language === "he" ? "התראות" : "Notifications");
@@ -415,9 +459,31 @@
     document.getElementById("searchInput").addEventListener("input", renderCalendar);
 
     const backdrop = document.getElementById("modalBackdrop");
+    const sabbathWarningBackdrop = document.getElementById("sabbathWarningBackdrop");
+    const shareBackdrop = document.getElementById("shareBackdrop");
     function closeModal() {
       backdrop.classList.remove("open");
+      sabbathWarningBackdrop.classList.remove("open");
       document.body.classList.remove("no-scroll");
+    }
+    function closeSabbathWarning() {
+      sabbathWarningBackdrop.classList.remove("open");
+      document.getElementById("entryDate").focus();
+    }
+    function createEntry() {
+      entries.push({
+        date: document.getElementById("entryDate").value,
+        week: weekOffset,
+        board: currentBoard,
+        period: document.getElementById("timePeriod").value,
+        start: document.getElementById("startTime").value,
+        end: document.getElementById("endTime").value,
+        text: document.getElementById("description").value.trim(),
+        creator: language === "he" ? "מנהל המשפחה" : "Family administrator"
+      });
+      document.getElementById("entryForm").reset();
+      closeModal();
+      renderCalendar();
     }
     document.getElementById("newEntryButton").addEventListener("click", () => {
       updateDateOptions();
@@ -426,8 +492,39 @@
       document.getElementById("description").focus();
     });
     document.getElementById("cancelButton").addEventListener("click", closeModal);
+    document.getElementById("cancelSaturday").addEventListener("click", closeSabbathWarning);
+    document.getElementById("confirmSaturday").addEventListener("click", createEntry);
+    sabbathWarningBackdrop.addEventListener("click", (event) => {
+      if (event.target === sabbathWarningBackdrop) closeSabbathWarning();
+    });
+    document.getElementById("calendarFrame").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-share-entry]");
+      if (!button) return;
+      const entry = entries[Number(button.dataset.shareEntry)];
+      if (!entry) return;
+      const description = typeof entry.text === "number" ? t("events")[entry.text] : entry.text;
+      const date = entry.date ? new Date(`${entry.date}T00:00:00`) : dateAt(entry.day);
+      document.getElementById("shareEventSummary").textContent =
+        `${description} · ${formatDate(date, calendarSystem, false)} · ${entry.start}–${entry.end}`;
+      shareBackdrop.classList.add("open");
+      document.body.classList.add("no-scroll");
+      document.getElementById("closeShareButton").focus();
+    });
+    function closeShareModal() {
+      shareBackdrop.classList.remove("open");
+      document.body.classList.remove("no-scroll");
+    }
+    document.getElementById("closeShareButton").addEventListener("click", closeShareModal);
+    shareBackdrop.addEventListener("click", (event) => {
+      if (event.target === shareBackdrop) closeShareModal();
+    });
     backdrop.addEventListener("click", (event) => { if (event.target === backdrop) closeModal(); });
-    document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeModal(); });
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      if (sabbathWarningBackdrop.classList.contains("open")) closeSabbathWarning();
+      else if (shareBackdrop.classList.contains("open")) closeShareModal();
+      else closeModal();
+    });
     document.getElementById("entryForm").addEventListener("submit", (event) => {
       event.preventDefault();
       const start = document.getElementById("startTime").value;
@@ -438,19 +535,12 @@
         return;
       }
       document.getElementById("endTime").setCustomValidity("");
-      entries.push({
-        date: document.getElementById("entryDate").value,
-        week: weekOffset,
-        board: currentBoard,
-        period: document.getElementById("timePeriod").value,
-        start,
-        end,
-        text: document.getElementById("description").value.trim(),
-        creator: language === "he" ? "מנהל המשפחה" : "Family administrator"
-      });
-      event.currentTarget.reset();
-      closeModal();
-      renderCalendar();
+      if (new Date(`${document.getElementById("entryDate").value}T00:00:00`).getDay() === 6) {
+        sabbathWarningBackdrop.classList.add("open");
+        document.getElementById("confirmSaturday").focus();
+        return;
+      }
+      createEntry();
     });
     applyLanguage();
   </script>
