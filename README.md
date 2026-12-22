@@ -1,18 +1,21 @@
-# Matityahue Family Weekly Calendar
+# Matityahu Family Boards and Weekly Calendar
 
-A bilingual shared family calendar, planned as a learning project built with
-Java and Spring Boot.
+A bilingual workspace of permission-based boards with a weekly calendar view,
+planned as a learning project built with Java and Spring Boot.
 
-יומן שבועי משפחתי ומשותף, המתוכנן כפרויקט לימודי המבוסס על Java ו־Spring Boot.
+מערכת לוחות עם הרשאות ותצוגת יומן שבועית, המתוכננת כפרויקט לימודי המבוסס על
+Java ו־Spring Boot.
 
 ## Planned features
 
+- Multiple named boards; the owner starts with a Matityahu Family board and a separate Private board.
+- Board access is granted by the owner; users only see boards they are allowed to access.
 - A weekly calendar grid, with days and Morning, Lunch/Afternoon, and Evening sections.
-- Free-text calendar entries with dates, start and end times.
-- All signed-in family members can view shared entries; entries show who created them.
-- The family administrator creates member accounts, and each member signs in using their own email address.
+- Choose Hebrew or Gregorian as the primary calendar system; both date formats remain visible. Hebrew dates use letters, e.g. ד׳ בטבת.
+- Free-text items with dates and start/end times. The creator's name appears beside the time without an "Added by" prefix.
+- Users can edit their own items and email links to boards or individual items.
 - Support English and Hebrew, including left-to-right and right-to-left layouts.
-- No issue statuses or priorities in the first version.
+- No item statuses or priorities in the first version.
 
 ## Proposed technology
 
@@ -20,7 +23,7 @@ Java and Spring Boot.
   and Spring Security.
 - **Database:** PostgreSQL; H2 may be used for isolated tests.
 - **Frontend:** React with TypeScript and Vite.
-- **API:** REST endpoints for accounts and calendar entries.
+- **API:** REST endpoints for accounts, boards, permissions, sharing links, and items.
 - **Tests:** Unit and integration tests for core application behavior.
 
 These are proposed technologies; implementation and setup instructions will be
@@ -39,9 +42,9 @@ and it does not connect to a backend.
 
 ## Roadmap
 
-1. Decide the email sign-in flow and clarify future custom subjects/objects.
-2. Set up the Spring Boot backend, database, family accounts, and calendar entry model.
-3. Implement authentication, shared-family access, validation, persistence, and REST endpoints.
+1. Decide the sign-in method and board/item permission rules.
+2. Set up the Spring Boot backend, database, user accounts, boards, and items.
+3. Implement authentication, board permissions, email sharing, validation, persistence, and REST endpoints.
 4. Add automated tests.
 5. Build the bilingual weekly calendar.
 6. Deploy the application.
@@ -50,10 +53,13 @@ and it does not connect to a backend.
 
 הפרויקט מתוכנן לכלול:
 
-- יומן שבועי משותף לכל בני המשפחה, בחלוקה לבוקר, צהריים וערב.
-- הוספת אירועים בתיאור חופשי, עם תאריך ושעות התחלה וסיום.
-- הצגת שם בן המשפחה שיצר כל אירוע.
-- יצירת חשבונות לבני המשפחה על ידי מנהל המשפחה; לכל משתמש כתובת דוא״ל משלו.
+- כמה לוחות בעלי שמות, כולל לוח משפחת מתתיהו ולוח פרטי לבעל המערכת.
+- הרשאות ללוחות ניתנות על ידי הבעלים; משתמשים רואים רק לוחות שאושרה להם גישה אליהם.
+- תצוגה שבועית בחלוקה לימים ולבוקר, צהריים וערב.
+- בחירה בלוח עברי או לועזי, כאשר שני סוגי התאריך מופיעים תמיד. התאריך העברי מוצג באותיות, למשל ד׳ בטבת.
+- פריטים עם תיאור חופשי, תאריך ושעות התחלה וסיום.
+- שם היוצר מופיע ליד השעה, ללא הכיתוב "נוצר על ידי".
+- עריכת פריטים אישיים ושיתוף קישור ללוח או לפריט בדוא״ל.
 - תמיכה בעברית ובאנגלית, כולל כיווניות מתאימה לכל שפה.
 - ללא סטטוסים או עדיפויות בגרסה הראשונה.
 

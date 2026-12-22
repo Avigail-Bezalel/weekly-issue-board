@@ -72,7 +72,9 @@
     .subtitle { margin: 7px 0 0; color: var(--muted); font-size: 13px; }
     .week-picker { display: flex; align-items: center; gap: 8px; }
     .week-picker button { width: 35px; height: 35px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
-    .week-label { min-width: 145px; text-align: center; font-size: 12px; font-weight: 650; }
+    .week-label { display: grid; min-width: 220px; gap: 3px; text-align: center; }
+    .week-range-primary { font-size: 12px; font-weight: 700; }
+    .week-range-secondary { color: var(--muted); font-size: 10px; }
     .summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 17px; }
     .summary-text { color: var(--muted); font-size: 12px; }
     .summary-text strong { color: var(--ink); font-size: 14px; }
@@ -88,10 +90,11 @@
     .calendar-row + .calendar-row { border-top: 1px solid var(--line); }
     .calendar-cell { min-width: 0; padding: 10px; border-inline-start: 1px solid var(--line); }
     .calendar-cell:last-child { border-inline-start: 0; }
-    .day-heading { min-height: 62px; display: flex; flex-direction: column; justify-content: center; gap: 5px; text-align: center; }
+    .day-heading { min-height: 76px; display: flex; flex-direction: column; justify-content: center; gap: 4px; text-align: center; }
     .day-name { color: var(--muted); font-size: 11px; }
-    .day-date { font-size: 13px; font-weight: 700; }
-    .day-heading.today .day-date { display: inline-grid; place-items: center; align-self: center; width: 27px; height: 27px; border-radius: 50%; color: #fff; background: var(--brand); }
+    .day-date { font-size: 12px; font-weight: 700; }
+    .day-date-secondary { color: var(--muted); font-size: 10px; }
+    .day-heading.today .day-date { align-self: center; padding: 3px 7px; border-radius: 6px; color: #fff; background: var(--brand); }
     .period-label {
       display: flex; align-items: flex-start; gap: 8px; min-height: 142px; padding: 14px 12px;
       color: #566175; background: #fafbfe; font-size: 12px; font-weight: 650;
@@ -103,9 +106,11 @@
       padding: 9px; border: 1px solid #e4e8fc; border-inline-start: 3px solid var(--brand);
       border-radius: 8px; background: #f7f8ff;
     }
-    .event-time { margin-bottom: 5px; color: #5869bd; font-size: 10px; font-weight: 700; }
+    .event-meta { display: flex; align-items: center; justify-content: space-between; gap: 5px; margin-bottom: 5px; }
+    .event-time { color: #5869bd; font-size: 10px; font-weight: 700; }
     .event-description { font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; }
-    .event-creator { margin-top: 7px; color: var(--muted); font-size: 10px; }
+    .event-creator { color: var(--muted); font-size: 10px; font-weight: 600; }
+    .board-select { height: 36px; min-width: 165px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font-size: 12px; }
     .empty-cell { min-height: 120px; }
     .footnote { margin: 12px 2px 0; color: #929baa; font-size: 10px; }
     .backdrop { position: fixed; inset: 0; display: none; place-items: center; padding: 18px; background: #17203366; }
@@ -131,7 +136,8 @@
       .heading { align-items: flex-start; flex-direction: column; }
       .week-picker { align-self: stretch; justify-content: space-between; }
       .summary { align-items: flex-start; flex-direction: column; }
-      .summary-tools, .search { width: 100%; }
+      .summary-tools { width: 100%; flex-direction: column; }
+      .search, .board-select { width: 100%; }
       .topbar { align-items: flex-start; }
       .crumb { padding-top: 10px; }
       .top-actions { gap: 5px; }
@@ -146,7 +152,7 @@
     <aside class="sidebar">
       <div class="brand"><span class="brand-mark">מ</span><span data-t="brand">יומן משפחתי</span></div>
       <div>
-        <p class="nav-label" data-t="workspace">משפחת מתתיהו</p>
+        <p class="nav-label" data-t="workspace">הלוחות שלי</p>
         <nav class="nav" aria-label="ניווט ראשי">
           <a class="active" href="#"><span class="nav-icon">▦</span><span data-t="calendar">יומן שבועי</span></a>
           <a href="#"><span class="nav-icon">◉</span><span data-t="members">בני המשפחה</span></a>
@@ -158,7 +164,7 @@
           <div class="family-members" aria-label="5 בני משפחה">
             <span class="avatar">מ</span><span class="avatar">ד</span><span class="avatar">נ</span><span class="avatar">א</span><span class="avatar">+1</span>
           </div>
-          <div class="member-note" data-t="sharedCalendar">כולם רואים את היומן המשותף</div>
+          <div class="member-note" data-t="accessNote">הגישה ללוחות ניתנת בהרשאה</div>
         </div>
         <div class="profile"><span class="avatar">מ</span><div><div class="profile-name" data-t="admin">מנהל המשפחה</div><div class="profile-role" data-t="administrator">מנהל מערכת</div></div></div>
       </div>
@@ -166,7 +172,7 @@
 
     <main>
       <header class="topbar">
-        <div class="crumb"><span data-t="workspace">משפחת מתתיהו</span> <span aria-hidden="true">/</span> <span data-t="calendar">יומן שבועי</span></div>
+        <div class="crumb"><span data-t="workspace">הלוחות שלי</span> <span aria-hidden="true">/</span> <span id="currentBoardName" data-t="familyBoard">לוח משפחת מתתיהו</span> <span aria-hidden="true">/</span> <span data-t="calendar">יומן שבועי</span></div>
         <div class="top-actions">
           <button class="icon-button" type="button" aria-label="התראות" title="התראות">♧</button>
           <button class="language-button" id="languageButton" type="button">English</button>
@@ -181,7 +187,10 @@
         </div>
         <div class="week-picker" aria-label="בחירת שבוע">
           <button id="previousWeek" type="button" aria-label="השבוע הקודם">‹</button>
-          <span class="week-label" id="weekLabel">20–26 בדצמבר, 2026</span>
+          <span class="week-label" id="weekLabel">
+            <span class="week-range-primary" id="weekPrimary">לועזי: 20–26 בדצמ׳</span>
+            <span class="week-range-secondary" id="weekSecondary">עברי: 10–16 בטבת תשפ״ז</span>
+          </span>
           <button id="nextWeek" type="button" aria-label="השבוע הבא">›</button>
           <button class="secondary-button" id="thisWeekButton" type="button" data-t="thisWeek">השבוע</button>
         </div>
@@ -189,7 +198,17 @@
 
       <section class="summary">
         <div class="summary-text"><strong id="entryCount">6</strong> <span data-t="entriesThisWeek">אירועים השבוע</span> · <span data-t="allFamilyCanSee">כל בני המשפחה יכולים לראות</span></div>
-        <div class="summary-tools"><input class="search" id="searchInput" type="search" placeholder="חיפוש ביומן..." aria-label="חיפוש ביומן"></div>
+        <div class="summary-tools">
+          <select class="board-select" id="boardSelector" aria-label="בחירת לוח">
+            <option value="family" data-t="familyBoard">לוח משפחת מתתיהו</option>
+            <option value="private" data-t="privateBoard">הלוח הפרטי שלי</option>
+          </select>
+          <select class="board-select" id="calendarTypeSelector" aria-label="סוג לוח שנה">
+            <option value="hebrew" data-t="hebrew">עברי</option>
+            <option value="gregorian" data-t="gregorian">לועזי</option>
+          </select>
+          <input class="search" id="searchInput" type="search" placeholder="חיפוש ביומן..." aria-label="חיפוש ביומן">
+        </div>
       </section>
 
       <section class="calendar-frame" aria-label="יומן שבועי">
@@ -223,45 +242,72 @@
   <script>
     const copy = {
       he: {
-        brand: "יומן משפחתי", workspace: "משפחת מתתיהו", calendar: "יומן שבועי", members: "בני המשפחה",
-        familyMembers: "בני המשפחה", sharedCalendar: "כולם רואים את היומן המשותף", admin: "מנהל המשפחה",
+        brand: "לוחות שבועיים", workspace: "הלוחות שלי", calendar: "יומן שבועי", members: "בני המשפחה",
+        hebrew: "עברי", gregorian: "לועזי",
+        familyBoard: "לוח משפחת מתתיהו", privateBoard: "הלוח הפרטי שלי", accessNote: "הגישה ללוחות ניתנת בהרשאה",
+        familyMembers: "בני המשפחה", admin: "מנהל המשפחה",
         administrator: "מנהל מערכת", newEntry: "הוספת אירוע", pageTitle: "היומן השבועי של המשפחה",
         pageSubtitle: "לוח משותף לכל בני המשפחה.", thisWeek: "השבוע", entriesThisWeek: "אירועים השבוע",
         allFamilyCanSee: "כל בני המשפחה יכולים לראות", morning: "בוקר", lunch: "צהריים", evening: "ערב",
         demoNote: "הדמיה בלבד — האירועים לדוגמה אינם נשמרים לאחר רענון.", description: "תיאור", date: "תאריך",
         startTime: "שעת התחלה", endTime: "שעת סיום", timePeriod: "חלק ביום", add: "הוספה", cancel: "ביטול",
-        search: "חיפוש ביומן...", noEntries: "אין אירועים", creators: ["נוצר על ידי מיכל", "נוצר על ידי דניאל", "נוצר על ידי נועה", "נוצר על ידי איתן"],
+        search: "חיפוש ביומן...", noEntries: "אין אירועים", creators: ["מיכל", "דניאל", "נועה", "איתן"],
         days: ["יום א׳", "יום ב׳", "יום ג׳", "יום ד׳", "יום ה׳", "יום ו׳", "שבת"],
         events: ["ארוחת בוקר משפחתית", "קניות לבית", "איסוף מבית הספר", "ארוחת ערב אצל סבתא", "סידורים משפחתיים", "זמן משותף"]
       },
       en: {
-        brand: "Family Calendar", workspace: "Matityahue Family", calendar: "Weekly calendar", members: "Family members",
-        familyMembers: "Family members", sharedCalendar: "Everyone sees the shared calendar", admin: "Family administrator",
+        brand: "Weekly Boards", workspace: "My boards", calendar: "Weekly calendar", members: "Family members",
+        hebrew: "Hebrew", gregorian: "Gregorian",
+        familyBoard: "Matityahu Family Board", privateBoard: "My Private Board", accessNote: "Board access is permission-based",
+        familyMembers: "Family members", admin: "Family administrator",
         administrator: "Administrator", newEntry: "Add event", pageTitle: "The family's weekly calendar",
         pageSubtitle: "One shared schedule for the whole family.", thisWeek: "This week", entriesThisWeek: "events this week",
         allFamilyCanSee: "Visible to the whole family", morning: "Morning", lunch: "Lunch", evening: "Evening",
         demoNote: "UI preview only — sample events are not saved after refresh.", description: "Description", date: "Date",
         startTime: "Start time", endTime: "End time", timePeriod: "Time of day", add: "Add event", cancel: "Cancel",
-        search: "Search calendar...", noEntries: "No events", creators: ["Added by Michal", "Added by Daniel", "Added by Noa", "Added by Eitan"],
+        search: "Search calendar...", noEntries: "No events", creators: ["Michal", "Daniel", "Noa", "Eitan"],
         days: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
         events: ["Family breakfast", "Grocery shopping", "School pickup", "Dinner at Grandma's", "Family errands", "Family time"]
       }
     };
     const entries = [
-      { day: 0, week: 0, period: "morning", start: "08:00", end: "08:30", text: 0, creator: 0 },
-      { day: 1, week: 0, period: "lunch", start: "13:00", end: "14:00", text: 1, creator: 1 },
-      { day: 2, week: 0, period: "morning", start: "07:30", end: "08:00", text: 2, creator: 2 },
-      { day: 3, week: 0, period: "evening", start: "19:00", end: "20:30", text: 3, creator: 0 },
-      { day: 4, week: 0, period: "lunch", start: "12:30", end: "13:30", text: 4, creator: 3 },
-      { day: 5, week: 0, period: "evening", start: "18:00", end: "19:00", text: 5, creator: 1 }
+      { day: 0, week: 0, board: "family", period: "morning", start: "08:00", end: "08:30", text: 0, creator: 0 },
+      { day: 1, week: 0, board: "family", period: "lunch", start: "13:00", end: "14:00", text: 1, creator: 1 },
+      { day: 2, week: 0, board: "family", period: "morning", start: "07:30", end: "08:00", text: 2, creator: 2 },
+      { day: 3, week: 0, board: "family", period: "evening", start: "19:00", end: "20:30", text: 3, creator: 0 },
+      { day: 4, week: 0, board: "family", period: "lunch", start: "12:30", end: "13:30", text: 4, creator: 3 },
+      { day: 5, week: 0, board: "family", period: "evening", start: "18:00", end: "19:00", text: 5, creator: 1 },
+      { day: 1, week: 0, board: "private", period: "evening", start: "20:00", end: "20:30", text: "Private planning time", creator: 0 }
     ];
     let language = "he";
     let weekOffset = 0;
+    let currentBoard = "family";
+    let calendarSystem = "hebrew";
     const weekStart = new Date(2026, 11, 20);
     const t = (key) => copy[language][key];
     const pad = (value) => String(value).padStart(2, "0");
     const keyForDate = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
     const dateAt = (day) => new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + weekOffset * 7 + day);
+    function hebrewDayNumber(value) {
+      if (value === 15) return "ט״ו";
+      if (value === 16) return "ט״ז";
+      const tens = ["", "י", "כ", "ל"];
+      const units = ["", "א", "ב", "ג", "ד", "ה", "ו", "ז", "ח", "ט"];
+      const letters = `${tens[Math.floor(value / 10)]}${units[value % 10]}`;
+      return letters.length === 1 ? `${letters}׳` : `${letters.slice(0, -1)}״${letters.slice(-1)}`;
+    }
+    function formatDate(date, system, includeYear) {
+      if (system === "hebrew") {
+        const parts = new Intl.DateTimeFormat("he-IL-u-ca-hebrew", { day: "numeric", month: "long" }).formatToParts(date);
+        const day = Number(parts.find((part) => part.type === "day").value);
+        const month = parts.find((part) => part.type === "month").value;
+        return `${hebrewDayNumber(day)} ב${month}`;
+      }
+      const locale = language === "he" ? "he-IL-u-ca-gregory" : "en-US-u-ca-gregory";
+      const options = { day: "numeric", month: "short" };
+      if (includeYear) options.year = "numeric";
+      return new Intl.DateTimeFormat(locale, options).format(date);
+    }
     const safe = (value) => String(value).replace(/[&<>"']/g, (char) => ({
       "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
     })[char]);
@@ -269,17 +315,21 @@
     function updateWeek() {
       const start = dateAt(0);
       const end = dateAt(6);
-      const locale = language === "he" ? "he-IL" : "en-US";
-      document.getElementById("weekLabel").textContent = language === "he"
-        ? `${start.getDate()}–${end.getDate()} ${start.toLocaleDateString(locale, { month: "long" })}, ${start.getFullYear()}`
-        : `${start.toLocaleDateString(locale, { month: "long" })} ${start.getDate()}–${end.getDate()}, ${start.getFullYear()}`;
+      const secondarySystem = calendarSystem === "hebrew" ? "gregorian" : "hebrew";
+      document.getElementById("weekPrimary").textContent =
+        `${t(calendarSystem)}: ${formatDate(start, calendarSystem, true)} – ${formatDate(end, calendarSystem, true)}`;
+      document.getElementById("weekSecondary").textContent =
+        `${t(secondarySystem)}: ${formatDate(start, secondarySystem, true)} – ${formatDate(end, secondarySystem, true)}`;
     }
 
     function updateDateOptions() {
       const select = document.getElementById("entryDate");
       select.innerHTML = Array.from({ length: 7 }, (_, day) => {
         const date = dateAt(day);
-        const label = date.toLocaleDateString(language === "he" ? "he-IL" : "en-US", { weekday: "long", day: "numeric", month: "short" });
+        const weekdayLocale = language === "he" ? "he-IL" : "en-US";
+        const weekday = date.toLocaleDateString(weekdayLocale, { weekday: "long" });
+        const secondarySystem = calendarSystem === "hebrew" ? "gregorian" : "hebrew";
+        const label = `${weekday} · ${t(calendarSystem)}: ${formatDate(date, calendarSystem, true)} · ${t(secondarySystem)}: ${formatDate(date, secondarySystem, true)}`;
         return `<option value="${keyForDate(date)}">${safe(label)}</option>`;
       }).join("");
     }
@@ -290,8 +340,11 @@
       header.innerHTML = corner + Array.from({ length: 7 }, (_, day) => {
         const date = dateAt(day);
         const isToday = weekOffset === 0 && day === 2;
+        const secondarySystem = calendarSystem === "hebrew" ? "gregorian" : "hebrew";
         return `<div class="calendar-cell day-heading${isToday ? " today" : ""}">
-          <span class="day-name">${safe(t("days")[day])}</span><span class="day-date">${date.getDate()}</span>
+          <span class="day-name">${safe(t("days")[day])}</span>
+          <span class="day-date">${safe(t(calendarSystem))}: ${safe(formatDate(date, calendarSystem, false))}</span>
+          <span class="day-date-secondary">${safe(t(secondarySystem))}: ${safe(formatDate(date, secondarySystem, false))}</span>
         </div>`;
       }).join("");
 
@@ -303,23 +356,22 @@
           const dayEntries = entries.filter((entry) => {
             const entryDate = entry.date || keyForDate(dateAt(entry.day));
             const description = typeof entry.text === "number" ? t("events")[entry.text] : entry.text;
-            return entry.week === weekOffset && entryDate === dateKey && entry.period === period
+            return entry.board === currentBoard && entry.week === weekOffset && entryDate === dateKey && entry.period === period
               && (!search || description.toLocaleLowerCase().includes(search));
           }).sort((a, b) => a.start.localeCompare(b.start));
           const cards = dayEntries.map((entry) => {
             const description = typeof entry.text === "number" ? t("events")[entry.text] : entry.text;
             const creator = typeof entry.creator === "number" ? t("creators")[entry.creator] : entry.creator;
             return `<article class="event">
-              <div class="event-time">${safe(entry.start)}–${safe(entry.end)}</div>
+              <div class="event-meta"><div class="event-creator">${safe(creator)}</div><div class="event-time">${safe(entry.start)}–${safe(entry.end)}</div></div>
               <div class="event-description">${safe(description)}</div>
-              <div class="event-creator">${safe(creator)}</div>
             </article>`;
           }).join("");
           return `<div class="calendar-cell period-cell">${cards ? `<div class="event-list">${cards}</div>` : `<div class="empty-cell" aria-hidden="true"></div>`}</div>`;
         }).join("");
         row.innerHTML = `<div class="calendar-cell period-label"><span class="period-icon">${period === "morning" ? "☀" : period === "lunch" ? "◷" : "☾"}</span><span data-t="${period}">${t(period)}</span></div>` + cells;
       });
-      document.getElementById("entryCount").textContent = entries.filter((entry) => entry.week === weekOffset).length;
+      document.getElementById("entryCount").textContent = entries.filter((entry) => entry.board === currentBoard && entry.week === weekOffset).length;
     }
 
     function applyLanguage() {
@@ -334,6 +386,9 @@
       document.querySelector(".nav").setAttribute("aria-label", language === "he" ? "ניווט ראשי" : "Main navigation");
       document.querySelector(".week-picker").setAttribute("aria-label", language === "he" ? "בחירת שבוע" : "Choose week");
       document.querySelector(".icon-button").setAttribute("aria-label", language === "he" ? "התראות" : "Notifications");
+      document.getElementById("boardSelector").setAttribute("aria-label", language === "he" ? "בחירת לוח" : "Choose a board");
+      document.getElementById("calendarTypeSelector").setAttribute("aria-label", language === "he" ? "סוג לוח שנה" : "Calendar system");
+      document.getElementById("currentBoardName").textContent = t(currentBoard === "family" ? "familyBoard" : "privateBoard");
       updateWeek();
       updateDateOptions();
       renderCalendar();
@@ -346,6 +401,17 @@
     document.getElementById("previousWeek").addEventListener("click", () => { weekOffset--; updateWeek(); updateDateOptions(); renderCalendar(); });
     document.getElementById("nextWeek").addEventListener("click", () => { weekOffset++; updateWeek(); updateDateOptions(); renderCalendar(); });
     document.getElementById("thisWeekButton").addEventListener("click", () => { weekOffset = 0; updateWeek(); updateDateOptions(); renderCalendar(); });
+    document.getElementById("boardSelector").addEventListener("change", (event) => {
+      currentBoard = event.target.value;
+      document.getElementById("currentBoardName").textContent = t(currentBoard === "family" ? "familyBoard" : "privateBoard");
+      renderCalendar();
+    });
+    document.getElementById("calendarTypeSelector").addEventListener("change", (event) => {
+      calendarSystem = event.target.value;
+      updateWeek();
+      updateDateOptions();
+      renderCalendar();
+    });
     document.getElementById("searchInput").addEventListener("input", renderCalendar);
 
     const backdrop = document.getElementById("modalBackdrop");
@@ -375,11 +441,12 @@
       entries.push({
         date: document.getElementById("entryDate").value,
         week: weekOffset,
+        board: currentBoard,
         period: document.getElementById("timePeriod").value,
         start,
         end,
         text: document.getElementById("description").value.trim(),
-        creator: language === "he" ? "נוצר על ידי מנהל המשפחה" : "Added by family administrator"
+        creator: language === "he" ? "מנהל המשפחה" : "Family administrator"
       });
       event.currentTarget.reset();
       closeModal();
