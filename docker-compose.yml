@@ -1,0 +1,34 @@
+services:
+  backend:
+    build:
+      context: ./server
+    environment:
+      APP_PIN_PEPPER: ${APP_PIN_PEPPER:?Set APP_PIN_PEPPER before starting the containers}
+      APP_BOOTSTRAP_ADMIN_USERNAME: ${APP_BOOTSTRAP_ADMIN_USERNAME:?Set APP_BOOTSTRAP_ADMIN_USERNAME before starting the containers}
+      APP_BOOTSTRAP_ADMIN_DISPLAY_NAME: ${APP_BOOTSTRAP_ADMIN_DISPLAY_NAME:?Set APP_BOOTSTRAP_ADMIN_DISPLAY_NAME before starting the containers}
+      APP_BOOTSTRAP_ADMIN_PIN: ${APP_BOOTSTRAP_ADMIN_PIN:?Set APP_BOOTSTRAP_ADMIN_PIN before starting the containers}
+      APP_BOOTSTRAP_FAMILY_PIN: ${APP_BOOTSTRAP_FAMILY_PIN:-}
+      SESSION_COOKIE_SECURE: "false"
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_AUTH: ${SMTP_AUTH:-true}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+      SMTP_SSL: ${SMTP_SSL:-false}
+    volumes:
+      - weekly-board-data:/app/weekly-board-data
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./client
+    depends_on:
+      - backend
+    ports:
+      - "127.0.0.1:8081:80"
+    restart: unless-stopped
+
+volumes:
+  weekly-board-data:
