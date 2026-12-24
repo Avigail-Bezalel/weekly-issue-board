@@ -1,0 +1,9 @@
+node_modules/
+**/node_modules/
+**/dist/
+**/target/
+server/weekly-board-data*
+weekly-board-data*
+.env
+.env.*
+!.env.example

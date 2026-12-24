@@ -1,0 +1,6 @@
+target
+weekly-board-data*
+.git
+.env
+.env.*
+!.env.example

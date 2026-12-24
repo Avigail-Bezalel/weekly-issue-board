@@ -1,0 +1,6 @@
+package com.avigail.weeklyboard.dto;
+
+import java.util.UUID;
+
+public record OccurrenceAssignmentRequest(UUID assignedUserId) {
+}
