@@ -107,6 +107,7 @@ public class CalendarEvent {
     public Board getBoard() { return board; }
     public AppUser getCreator() { return creator; }
     public AppUser getDefaultAssignee() { return defaultAssignee; }
+    public void setDefaultAssignee(AppUser defaultAssignee) { this.defaultAssignee = defaultAssignee; }
     public String getDescription() { return description; }
     public LocalDate getEventDate() { return eventDate; }
     public LocalTime getStartTime() { return startTime; }

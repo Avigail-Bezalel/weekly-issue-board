@@ -101,6 +101,7 @@ public class DutyTemplate {
     public LocalTime getEndTime() { return endTime; }
     public CalendarEvent.Period getPeriod() { return period; }
     public AppUser getDefaultAssignee() { return defaultAssignee; }
+    public void setDefaultAssignee(AppUser defaultAssignee) { this.defaultAssignee = defaultAssignee; }
     public void setSchedule(LocalTime startTime, LocalTime endTime, CalendarEvent.Period period) {
         this.startTime = startTime;
         this.endTime = endTime;

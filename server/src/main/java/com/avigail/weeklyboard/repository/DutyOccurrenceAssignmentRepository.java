@@ -13,6 +13,7 @@ public interface DutyOccurrenceAssignmentRepository extends JpaRepository<DutyOc
         Collection<UUID> eventIds, LocalDate start, LocalDate end
     );
     Optional<DutyOccurrenceAssignment> findByEvent_IdAndOccurrenceDate(UUID eventId, LocalDate occurrenceDate);
+    void deleteAllByAssignedUser_Id(UUID assignedUserId);
     void deleteAllByEvent_Id(UUID eventId);
     void deleteByEvent_IdAndOccurrenceDate(UUID eventId, LocalDate occurrenceDate);
 }

@@ -10,4 +10,5 @@ public interface BoardRepository extends JpaRepository<Board, UUID> {
     Optional<Board> findByKey(String key);
     boolean existsByNameIgnoreCase(String name);
     List<Board> findAllByOrderByNameAsc();
+    List<Board> findAllByOwner_Id(UUID ownerId);
 }

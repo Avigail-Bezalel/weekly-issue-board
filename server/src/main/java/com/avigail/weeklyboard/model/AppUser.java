@@ -70,6 +70,15 @@ public class AppUser {
     public long getVersion() { return version; }
     public long getSessionVersion() { return sessionVersion; }
 
+    public void updateProfile(String username, String displayName, boolean admin) {
+        if (!this.username.equals(username) || this.admin != admin) {
+            this.sessionVersion++;
+        }
+        this.username = username;
+        this.displayName = displayName;
+        this.admin = admin;
+    }
+
     public void changePin(String pinHash) {
         this.pinHash = pinHash;
         this.pinChangeRequired = false;

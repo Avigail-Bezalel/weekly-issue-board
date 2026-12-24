@@ -239,6 +239,16 @@ export const api = {
       body: jsonBody(user),
     }),
 
+  updateUserProfile: (userId: string, profile: {
+    username: string
+    displayName: string
+    admin: boolean
+  }) =>
+    requestJson<ManagedAccount>(`/api/admin/users/${encodeURIComponent(userId)}`, {
+      method: 'PUT',
+      body: jsonBody(profile),
+    }),
+
   updateUserBoards: (userId: string, boardKeys: string[]) =>
     requestJson<ManagedAccount>(`/api/admin/users/${encodeURIComponent(userId)}/boards`, {
       method: 'PUT',
@@ -256,4 +266,7 @@ export const api = {
       method: 'PUT',
       body: jsonBody({ enabled }),
     }),
+
+  deleteUser: (userId: string) =>
+    requestVoid(`/api/admin/users/${encodeURIComponent(userId)}`, { method: 'DELETE' }),
 }

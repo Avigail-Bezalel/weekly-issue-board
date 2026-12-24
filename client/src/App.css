@@ -864,6 +864,19 @@ input:disabled {
   font-size: 10px;
 }
 
+.managed-user-profile-form {
+  display: grid;
+  gap: 8px;
+}
+
+.managed-admin-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  font-size: 11px;
+}
+
 .managed-user .board-grants {
   align-items: flex-start;
   flex-direction: column;
@@ -882,6 +895,10 @@ input:disabled {
   border: 1px solid var(--line);
   border-radius: 8px;
   font-size: 11px;
+}
+
+.delete-user-action {
+  color: #a12b31;
 }
 
 .auth-page {

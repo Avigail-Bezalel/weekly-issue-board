@@ -6,6 +6,7 @@ import com.avigail.weeklyboard.dto.CreateUserRequest;
 import com.avigail.weeklyboard.dto.CreateBoardRequest;
 import com.avigail.weeklyboard.dto.ResetPinRequest;
 import com.avigail.weeklyboard.dto.UpdateUserBoardsRequest;
+import com.avigail.weeklyboard.dto.UpdateUserProfileRequest;
 import com.avigail.weeklyboard.dto.UpdateUserStatusRequest;
 import com.avigail.weeklyboard.security.AccountPrincipal;
 import com.avigail.weeklyboard.service.AccountService;
@@ -58,6 +59,15 @@ public class AdminController {
         return accounts.createUser(request);
     }
 
+    @PutMapping("/users/{userId}")
+    public AccountResponse updateUser(
+        @PathVariable UUID userId,
+        @Valid @RequestBody UpdateUserProfileRequest request,
+        Authentication authentication
+    ) {
+        return accounts.updateProfile(userId, request, principal(authentication).getId());
+    }
+
     @PutMapping("/users/{userId}/boards")
     public AccountResponse updateUserBoards(
         @PathVariable UUID userId,
@@ -69,14 +79,16 @@ public class AdminController {
     @PutMapping("/users/{userId}/pin")
     public AccountResponse resetPin(
         @PathVariable UUID userId,
-        @Valid @RequestBody ResetPinRequest request
+        @Valid @RequestBody ResetPinRequest request,
+        Authentication authentication
     ) {
-        return accounts.resetPin(userId, request.initialPin());
+        return accounts.resetPin(userId, request.initialPin(), principal(authentication).getId());
     }
 
     @DeleteMapping("/users/{userId}")
-    public AccountResponse disableUser(@PathVariable UUID userId, Authentication authentication) {
-        return accounts.setEnabled(userId, false, principal(authentication).getId());
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteUser(@PathVariable UUID userId, Authentication authentication) {
+        accounts.deleteUser(userId, principal(authentication).getId());
     }
 
     @PutMapping("/users/{userId}/status")

@@ -9,6 +9,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface CalendarEventRepository extends JpaRepository<CalendarEvent, UUID> {
     List<CalendarEvent> findAllByBoard_Id(UUID boardId);
+    List<CalendarEvent> findAllByCreator_Id(UUID creatorId);
+    List<CalendarEvent> findAllByDefaultAssignee_Id(UUID assigneeId);
     List<CalendarEvent> findAllByBoard_IdAndRecurrenceIsNullAndEventDateBetweenOrderByEventDateAscStartTimeAsc(
         UUID boardId, LocalDate start, LocalDate end
     );

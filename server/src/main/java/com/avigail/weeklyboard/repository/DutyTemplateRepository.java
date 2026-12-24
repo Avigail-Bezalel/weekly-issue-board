@@ -8,5 +8,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface DutyTemplateRepository extends JpaRepository<DutyTemplate, UUID> {
     List<DutyTemplate> findAllByBoard_IdOrderByKeyAsc(UUID boardId);
+    List<DutyTemplate> findAllByDefaultAssignee_Id(UUID assigneeId);
     Optional<DutyTemplate> findByBoard_IdAndKey(UUID boardId, String key);
 }

@@ -43,4 +43,5 @@ public class Board {
     public String getName() { return name; }
     public boolean isPrivateBoard() { return privateBoard; }
     public AppUser getOwner() { return owner; }
+    public void setOwner(AppUser owner) { this.owner = owner; }
 }

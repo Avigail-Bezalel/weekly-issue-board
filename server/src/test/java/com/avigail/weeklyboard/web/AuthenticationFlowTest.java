@@ -1,6 +1,7 @@
 package com.avigail.weeklyboard.web;
 
 import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -9,9 +10,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.avigail.weeklyboard.model.AppUser;
+import com.avigail.weeklyboard.model.Board;
+import com.avigail.weeklyboard.model.CalendarEvent;
+import com.avigail.weeklyboard.model.DutyOccurrenceAssignment;
+import com.avigail.weeklyboard.repository.AppUserRepository;
+import com.avigail.weeklyboard.repository.BoardMembershipRepository;
+import com.avigail.weeklyboard.repository.BoardRepository;
+import com.avigail.weeklyboard.repository.CalendarEventRepository;
+import com.avigail.weeklyboard.repository.DutyOccurrenceAssignmentRepository;
 import jakarta.servlet.http.Cookie;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -19,6 +32,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest(properties = {
     "app.security.pin-pepper=integration-test-pepper-with-at-least-32-bytes",
@@ -38,6 +52,21 @@ class AuthenticationFlowTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private AppUserRepository users;
+
+    @Autowired
+    private BoardRepository boards;
+
+    @Autowired
+    private BoardMembershipRepository memberships;
+
+    @Autowired
+    private CalendarEventRepository events;
+
+    @Autowired
+    private DutyOccurrenceAssignmentRepository assignments;
 
     @Test
     void invitedUserMustChangePinAndSeesOnlyGrantedBoards() throws Exception {
@@ -183,6 +212,117 @@ class AuthenticationFlowTest {
         assertDutyDates(followingWeek, "Weekly duty", List.of("2026-12-30"));
         assertDutyDates(followingWeek, "One-time event", List.of());
         org.junit.jupiter.api.Assertions.assertTrue(findEvent(followingWeek, "Weekly duty").get("assignedUserName").isNull());
+    }
+
+    @Test
+    @Transactional
+    void ownerCanManageDisableAndDeleteUsersWithoutLosingUnrelatedBoardData() throws Exception {
+        CsrfSession csrf = csrfSession();
+        MockHttpSession ownerSession = sessionFrom(login("owner", "1234", csrf));
+        String username = "managed-" + UUID.randomUUID().toString().substring(0, 8);
+        MvcResult created = mockMvc.perform(post("/api/admin/users")
+                .session(ownerSession)
+                .cookie(csrf.cookie())
+                .header("X-XSRF-TOKEN", csrf.token())
+                .contentType("application/json")
+                .content(objectMapper.createObjectNode()
+                    .put("username", username)
+                    .put("displayName", "Managed User")
+                    .put("initialPin", "4567")
+                    .set("boardKeys", objectMapper.createArrayNode().add("family"))
+                    .toString()))
+            .andExpect(status().isOk())
+            .andReturn();
+        UUID userId = UUID.fromString(
+            objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asText()
+        );
+
+        mockMvc.perform(put("/api/admin/users/{userId}/status", userId)
+                .session(ownerSession)
+                .cookie(csrf.cookie())
+                .header("X-XSRF-TOKEN", csrf.token())
+                .contentType("application/json")
+                .content("{\"enabled\":false}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.enabled").value(false));
+        mockMvc.perform(put("/api/admin/users/{userId}/status", userId)
+                .session(ownerSession)
+                .cookie(csrf.cookie())
+                .header("X-XSRF-TOKEN", csrf.token())
+                .contentType("application/json")
+                .content("{\"enabled\":true}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.enabled").value(true));
+
+        String updatedUsername = username + "-updated";
+        mockMvc.perform(put("/api/admin/users/{userId}", userId)
+                .session(ownerSession)
+                .cookie(csrf.cookie())
+                .header("X-XSRF-TOKEN", csrf.token())
+                .contentType("application/json")
+                .content(objectMapper.createObjectNode()
+                    .put("username", updatedUsername)
+                    .put("displayName", "Updated User")
+                    .put("admin", true)
+                    .toString()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.username").value(updatedUsername))
+            .andExpect(jsonPath("$.displayName").value("Updated User"))
+            .andExpect(jsonPath("$.admin").value(true));
+        mockMvc.perform(put("/api/admin/users/{userId}/pin", userId)
+                .session(ownerSession)
+                .cookie(csrf.cookie())
+                .header("X-XSRF-TOKEN", csrf.token())
+                .contentType("application/json")
+                .content("{\"initialPin\":\"9876\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.pinChangeRequired").value(true));
+        mockMvc.perform(put("/api/admin/users/{userId}/boards", userId)
+                .session(ownerSession)
+                .cookie(csrf.cookie())
+                .header("X-XSRF-TOKEN", csrf.token())
+                .contentType("application/json")
+                .content("{\"boardKeys\":[]}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.boards").isEmpty());
+
+        AppUser user = users.findById(userId).orElseThrow();
+        AppUser owner = users.findByUsernameIgnoreCase("owner").orElseThrow();
+        Board family = boards.findByKey("family").orElseThrow();
+        CalendarEvent createdEvent = events.save(new CalendarEvent(
+            family, user, "Delete with user", LocalDate.of(2026, 12, 24),
+            LocalTime.of(9, 0), LocalTime.of(10, 0), CalendarEvent.Period.MORNING,
+            null, user, null
+        ));
+        CalendarEvent retainedEvent = events.save(new CalendarEvent(
+            family, owner, "Keep event", LocalDate.of(2026, 12, 25),
+            LocalTime.of(9, 0), LocalTime.of(10, 0), CalendarEvent.Period.MORNING,
+            null, user, null
+        ));
+        LocalDate assignmentDate = LocalDate.of(2026, 12, 25);
+        assignments.save(new DutyOccurrenceAssignment(retainedEvent, assignmentDate, user));
+        Board ownedBoard = boards.save(new Board(
+            "owned-" + UUID.randomUUID().toString().substring(0, 8), "User-owned board", false, user
+        ));
+
+        mockMvc.perform(delete("/api/admin/users/{userId}", userId)
+                .session(ownerSession)
+                .cookie(csrf.cookie())
+                .header("X-XSRF-TOKEN", csrf.token()))
+            .andExpect(status().isNoContent());
+
+        org.junit.jupiter.api.Assertions.assertTrue(users.findById(userId).isEmpty());
+        org.junit.jupiter.api.Assertions.assertTrue(events.findById(createdEvent.getId()).isEmpty());
+        CalendarEvent retained = events.findById(retainedEvent.getId()).orElseThrow();
+        org.junit.jupiter.api.Assertions.assertNull(retained.getDefaultAssignee());
+        org.junit.jupiter.api.Assertions.assertTrue(
+            assignments.findByEvent_IdAndOccurrenceDate(retainedEvent.getId(), assignmentDate).isEmpty()
+        );
+        org.junit.jupiter.api.Assertions.assertEquals(owner.getId(),
+            boards.findById(ownedBoard.getId()).orElseThrow().getOwner().getId());
+        org.junit.jupiter.api.Assertions.assertTrue(
+            memberships.existsByUser_IdAndBoard_Id(owner.getId(), ownedBoard.getId())
+        );
     }
 
     private String createDuty(

@@ -1,7 +1,7 @@
 package com.avigail.weeklyboard.dto;
 
-import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import java.util.List;
 
-public record UpdateUserBoardsRequest(List<@NotBlank String> boardKeys) {
+public record UpdateUserBoardsRequest(@NotNull List<String> boardKeys) {
 }

@@ -800,7 +800,7 @@ function App() {
             </tbody>
           </table>
         </section>
-        {account?.admin && <AdminPanel language={language} t={t} onBoardCreated={(board) => {
+        {account?.admin && <AdminPanel language={language} t={t} currentUserId={account.id} onBoardCreated={(board) => {
           setBoards((current) => [...current, board])
           selectBoard(board.id)
         }} onUsersChanged={() => {
@@ -1202,7 +1202,7 @@ function EventCard({
   )
 }
 
-function AdminPanel({ language, t, onUsersChanged, onBoardCreated }: { language: Language; t: Dictionary; onUsersChanged: () => void; onBoardCreated: (board: Board) => void }) {
+function AdminPanel({ language, t, currentUserId, onUsersChanged, onBoardCreated }: { language: Language; t: Dictionary; currentUserId: string; onUsersChanged: () => void; onBoardCreated: (board: Board) => void }) {
   const [boards, setBoards] = useState<Board[]>([])
   const [users, setUsers] = useState<ManagedAccount[]>([])
   const [error, setError] = useState('')
@@ -1308,7 +1308,11 @@ function AdminPanel({ language, t, onUsersChanged, onBoardCreated }: { language:
       <div className="managed-users">
         <h3>{t.users}</h3>
         {loading ? <p>{t.loading}</p> : users.length === 0 ? <p>{t.noUsers}</p> : users.map((user) => (
-          <ManagedUserRow key={user.id} user={user} boards={boards} language={language} t={t} onSaved={reload} onError={setError} />
+          <ManagedUserRow key={user.id} user={user} boards={boards} language={language} t={t}
+            isCurrentUser={user.id === currentUserId}
+            onSaved={async () => { await reload(); onUsersChanged() }}
+            onDeleted={() => setNotice(t.userDeleted)}
+            onError={setError} />
         ))}
         {error && <p className="form-error" role="alert">{error}</p>}
       </div>
@@ -1319,19 +1323,26 @@ function AdminPanel({ language, t, onUsersChanged, onBoardCreated }: { language:
 function ManagedUserRow({
   user,
   boards,
+  isCurrentUser,
   t,
   onSaved,
+  onDeleted,
   onError,
 }: {
   user: ManagedAccount
   boards: Board[]
   language: Language
+  isCurrentUser: boolean
   t: Dictionary
   onSaved: () => Promise<void>
+  onDeleted: () => void
   onError: (message: string) => void
 }) {
   const [selectedBoards, setSelectedBoards] = useState(user.boards.map((board) => board.key))
   const [resetPin, setResetPin] = useState('')
+  const [username, setUsername] = useState(user.username)
+  const [displayName, setDisplayName] = useState(user.displayName)
+  const [admin, setAdmin] = useState(user.admin)
   const [working, setWorking] = useState(false)
 
   function toggleBoard(boardKey: string) {
@@ -1359,7 +1370,16 @@ function ManagedUserRow({
         <div><strong>{user.displayName}</strong><span>@{user.username}</span></div>
         {!user.enabled && <span className="status-badge">{t.accountDisabled}</span>}
       </div>
-      <fieldset className="board-grants" disabled={user.admin || working}>
+      <form className="managed-user-profile-form" onSubmit={(event) => {
+        event.preventDefault()
+        void perform(() => api.updateUserProfile(user.id, { username, displayName, admin }))
+      }}>
+        <label className="form-field"><span>{t.username}</span><input value={username} onChange={(event) => setUsername(event.target.value)} minLength={3} maxLength={30} pattern="[a-zA-Z0-9._-]{3,30}" required disabled={working || isCurrentUser} /></label>
+        <label className="form-field"><span>{t.userName}</span><input value={displayName} onChange={(event) => setDisplayName(event.target.value)} maxLength={80} required disabled={working} /></label>
+        <label className="managed-admin-toggle"><input type="checkbox" checked={admin} onChange={(event) => setAdmin(event.target.checked)} disabled={working || isCurrentUser} />{t.adminRole}</label>
+        <button className="secondary-button" type="submit" disabled={working}>{t.saveUser}</button>
+      </form>
+      <fieldset className="board-grants" disabled={working}>
         <legend>{t.userAccess}</legend>
         {boards.map((board) => (
           <label key={board.id}>
@@ -1368,25 +1388,31 @@ function ManagedUserRow({
           </label>
         ))}
       </fieldset>
-      {!user.admin && <>
-        <button className="secondary-button" type="button" disabled={working} onClick={() => void perform(() => api.updateUserBoards(user.id, selectedBoards))}>{t.saveAccess}</button>
-        <form className="reset-pin-form" onSubmit={(event) => {
-          event.preventDefault()
-          if (!/^\d{4}$/.test(resetPin)) return
+      <button className="secondary-button" type="button" disabled={working} onClick={() => void perform(() => api.updateUserBoards(user.id, selectedBoards))}>{t.saveAccess}</button>
+      <form className="reset-pin-form" onSubmit={(event) => {
+        event.preventDefault()
+        if (!/^\d{4}$/.test(resetPin)) return
+        void perform(async () => {
+          const result = await api.resetPin(user.id, resetPin)
+          setResetPin('')
+          return result
+        })
+      }}>
+        <label className="visually-hidden" htmlFor={`reset-pin-${user.id}`}>{t.initialPin}</label>
+        <input id={`reset-pin-${user.id}`} type="password" inputMode="numeric" pattern="[0-9]{4}" value={resetPin} onChange={(event) => setResetPin(event.target.value.replace(/\D/g, '').slice(0, 4))} placeholder={t.initialPin} required disabled={working || isCurrentUser} />
+        <button className="secondary-button" type="submit" disabled={working || isCurrentUser}>{t.resetUserPin}</button>
+      </form>
+      <button className="text-action" type="button" disabled={working || isCurrentUser} onClick={() => void perform(() => api.updateUserStatus(user.id, !user.enabled))}>
+        {user.enabled ? t.disableUser : t.enableUser}
+      </button>
+      <button className="text-action delete-user-action" type="button" disabled={working || isCurrentUser} onClick={() => {
+        if (window.confirm(t.deleteUserConfirm)) {
           void perform(async () => {
-            const result = await api.resetPin(user.id, resetPin)
-            setResetPin('')
-            return result
+            await api.deleteUser(user.id)
+            onDeleted()
           })
-        }}>
-          <label className="visually-hidden" htmlFor={`reset-pin-${user.id}`}>{t.initialPin}</label>
-          <input id={`reset-pin-${user.id}`} type="password" inputMode="numeric" pattern="[0-9]{4}" value={resetPin} onChange={(event) => setResetPin(event.target.value.replace(/\D/g, '').slice(0, 4))} placeholder={t.initialPin} required />
-          <button className="secondary-button" type="submit" disabled={working}>{t.resetUserPin}</button>
-        </form>
-        <button className="text-action" type="button" disabled={working} onClick={() => void perform(() => api.updateUserStatus(user.id, !user.enabled))}>
-          {user.enabled ? t.disableUser : t.enableUser}
-        </button>
-      </>}
+        }
+      }}>{t.deleteUser}</button>
     </article>
   )
 }

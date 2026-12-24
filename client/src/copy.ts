@@ -128,10 +128,15 @@ export interface Dictionary {
   userCreated: string
   users: string
   userAccess: string
+  adminRole: string
+  saveUser: string
   saveAccess: string
   resetUserPin: string
   disableUser: string
   enableUser: string
+  deleteUser: string
+  deleteUserConfirm: string
+  userDeleted: string
   accountDisabled: string
   noUsers: string
   invalidUsername: string
@@ -268,10 +273,15 @@ export const copy: Record<Language, Dictionary> = {
     userCreated: 'נוצר',
     users: 'משתמשים',
     userAccess: 'לוחות מורשים',
+    adminRole: 'מנהל',
+    saveUser: 'שמירת פרטי משתמש',
     saveAccess: 'שמירת הרשאות',
     resetUserPin: 'איפוס PIN',
     disableUser: 'השבתת משתמש',
     enableUser: 'הפעלת משתמש',
+    deleteUser: 'מחיקת משתמש',
+    deleteUserConfirm: 'למחוק את המשתמש לצמיתות? האירועים והתורנויות שנוצרו על ידו והשיוכים שלו יימחקו.',
+    userDeleted: 'המשתמש נמחק.',
     accountDisabled: 'מושבת',
     noUsers: 'אין עדיין משתמשים נוספים.',
     invalidUsername: 'שם המשתמש צריך לכלול 3–30 אותיות באנגלית, ספרות, נקודה, מקף או קו תחתון.',
@@ -406,10 +416,15 @@ export const copy: Record<Language, Dictionary> = {
     userCreated: 'Created',
     users: 'Users',
     userAccess: 'Authorized boards',
+    adminRole: 'Administrator',
+    saveUser: 'Save user details',
     saveAccess: 'Save access',
     resetUserPin: 'Reset PIN',
     disableUser: 'Disable user',
     enableUser: 'Enable user',
+    deleteUser: 'Delete user',
+    deleteUserConfirm: 'Permanently delete this user? Events and duties they created, along with their assignments, will be deleted.',
+    userDeleted: 'User deleted.',
     accountDisabled: 'Disabled',
     noUsers: 'No additional users yet.',
     invalidUsername: 'Username must be 3–30 English letters, numbers, dots, hyphens, or underscores.',
