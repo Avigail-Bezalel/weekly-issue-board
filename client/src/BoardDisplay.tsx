@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-const defaults = { butterflies: false, squirrel: false, events: true, hideStickers: false, hideCreators: false, groupByUser: false }
+const defaults = { butterflies: false, squirrel: false, events: true, hideStickers: false, hideCreators: false, hideDutyFrequency: false, groupByUser: false }
 type Preferences = typeof defaults
 
 export function useBoardDisplay(userId?: string) {

@@ -1931,8 +1931,16 @@ input:disabled {
 .task-list { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
 .task-list h2 { margin: 0 0 12px; font-size: 1.12rem; }
 .task-list fieldset { border: 0; min-width: 0; padding: 0; margin: 0; }
-.task-list form, .task-list li div { display: flex; flex-wrap: wrap; gap: 5px; }
-.task-list input { flex: 1 1 100px; min-width: 0; }
+.task-list .event-actions:popover-open { display: grid; gap: 5px; }
+.task-list .event-actions button { text-align: start; }
+.task-list .task-assignee-label {
+  padding-block-start: 5px;
+  border-block-start: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .82rem;
+  font-weight: 700;
+}
+.task-list input { min-width: 0; }
 .task-list select { max-width: 100%; }
 .task-list button, .task-list select, .task-list input { padding: 5px 8px; border-radius: 6px; border: 1px solid var(--line); background: white; font: inherit; }
 .task-list button { cursor: pointer; }
@@ -1941,5 +1949,63 @@ input:disabled {
 .task-list li { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; overflow-wrap: anywhere; }
 .task-list li strong { display: block; margin-bottom: 6px; }
 .task-done { text-decoration: line-through; }
+.task-list li.task-search-match {
+  outline: 2px solid #e9a516;
+  border-radius: 8px;
+  box-shadow: 0 0 12px #ffc028a6, inset 0 0 12px #ffdc684d;
+  padding-inline: 8px;
+  margin-inline: -8px;
+}
+.task-list li.task-search-match strong { font-weight: 700; }
 @media (max-width: 760px) { .calendar-with-tasks { grid-template-columns: minmax(0, 1fr); } }
 @media print { .calendar-with-tasks { display: block; } .task-list { display: none; } }
+
+.display-selectors {
+  display: grid;
+  gap: .45rem;
+  padding: 1rem;
+  margin-block: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.display-selectors label { border: 0; padding: 0; font-weight: 600; }
+.display-selectors select { width: 100%; min-width: 0; }
+.display-selectors select + label { margin-block-start: .65rem; }
+
+.event-editor { width: min(100%, 32rem); padding: clamp(1rem, 4vw, 2rem); }
+.event-editor h2 {
+  font-size: 1.55rem;
+  border-block-end: 1px solid var(--line);
+  padding-block-end: .8rem;
+}
+.event-editor .form-field { margin-block-end: 1rem; }
+.event-editor .dialog-actions { padding-block-start: 1rem; border-block-start: 1px solid var(--line); }
+
+.task-list form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .6rem;
+  padding-block: .5rem;
+}
+.task-list form :is(input:not([type="checkbox"]), select, button) { min-height: 2.65rem; border-radius: 9px; padding-inline: .75rem; }
+.task-name-picker { position: relative; }
+.task-name-picker input { width: 100%; }
+.task-name-options {
+  position: absolute;
+  z-index: 2;
+  inset-inline: 0;
+  top: 100%;
+  max-height: 12rem;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  box-shadow: 0 4px 12px #17203322;
+}
+.task-name-options [role="option"] { padding: .55rem .75rem; cursor: pointer; overflow-wrap: anywhere; }
+.task-name-options [role="option"]:is(:hover, [aria-selected="true"]) { background: var(--brand-soft); }
+.task-recurring { display: flex; align-items: center; gap: .5rem; cursor: pointer; }
+.task-recurring input { width: 1rem; height: 1rem; margin: 0; accent-color: var(--brand); }
+.task-list form button:not([type="button"]) { background: var(--brand); color: white; font-weight: 700; }
+.task-list form button:disabled { opacity: .6; cursor: default; }

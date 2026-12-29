@@ -86,6 +86,7 @@ function App() {
   const [boards, setBoards] = useState<Board[]>([])
   const [boardMembers, setBoardMembers] = useState<BoardMember[]>([])
   const [membersLoading, setMembersLoading] = useState(false)
+  const untimedKeys = ['ironing', 'hang-laundry', 'wash-friday', 'wash-motzaei-shabbat']
   const [dutyTemplates, setDutyTemplates] = useState<DutyTemplate[]>([])
   const [savingEvent, setSavingEvent] = useState(false)
   const saveInProgress = useRef(false)
@@ -174,8 +175,19 @@ function App() {
   const weekEvents = events.filter((event) => event.boardId === boardId)
   const searchLocale = language === 'he' ? 'he-IL' : 'en-US'
   const normalizedSearch = search.trim().toLocaleLowerCase(searchLocale)
-  const matchesSearch = (event: CalendarEvent) => !printing && normalizedSearch !== '' &&
-    event.title.toLocaleLowerCase(searchLocale).includes(normalizedSearch)
+  const matchesSearch = (event: CalendarEvent) => {
+    if (printing || normalizedSearch === '') return false
+    const linkedNames = [
+      event.creatorName,
+      event.assignedUserName,
+      ...event.participants.map(participant => participant.displayName),
+      event.assignedUserId
+        ? boardMembers.find(member => member.id === event.assignedUserId)?.displayName
+        : null,
+    ].filter((name): name is string => Boolean(name))
+    return [event.title, ...linkedNames].some(value =>
+      value.toLocaleLowerCase(searchLocale).includes(normalizedSearch))
+  }
   const visibleEvents = weekEvents
   const rows: { key: string; label: string; period?: PeriodKey; memberId?: string; events: CalendarEvent[] }[] = []
   if (preferences.groupByUser) {
@@ -847,21 +859,7 @@ function App() {
           </p>
           <div className="summary-tools">
             <button className="secondary-button" type="button" onClick={shareBoardByEmail} disabled={!activeBoard}>{t.shareBoard}</button>
-            <label className="visually-hidden" htmlFor="boardSelect">{t.workspace}</label>
-            <select id="boardSelect" className="board-select" value={boardId} onChange={(event) => selectBoard(event.target.value)}>
-              {boards.map((board) => <option value={board.id} key={board.id}>{getBoardName(board)}</option>)}
-            </select>
-            <label className="visually-hidden" htmlFor="calendarSelect">{t.hebrewCalendar} / {t.gregorianCalendar}</label>
-            <select id="calendarSelect" className="board-select" value={calendarSystem} onChange={(event) => setCalendarSystem(event.target.value as CalendarSystem)}>
-              <option value="hebrew">{t.hebrew}</option>
-              <option value="gregorian">{t.gregorian}</option>
-            </select>
             <label className="visually-hidden" htmlFor="calendarSearch">{t.search}</label>
-            <select className="board-select" aria-label={language === 'he' ? 'קיבוץ שורות בלוח השבועי' : 'Weekly row grouping'}
-              value={preferences.groupByUser ? 'user' : 'period'} onChange={() => toggle('groupByUser')}>
-              <option value="period">{language === 'he' ? 'לפי חלקי היום' : 'By time of day'}</option>
-              <option value="user">{language === 'he' ? 'לפי משתמש' : 'By user'}</option>
-            </select>
             <input id="calendarSearch" className="search-input" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t.search} />
           </div>
         </section>
@@ -948,6 +946,7 @@ function App() {
                               isSearchMatch={matchesSearch(event)}
                               isOwner={event.creatorId === account?.id}
                               hideCreators={preferences.hideCreators}
+                              hideDutyFrequency={preferences.hideDutyFrequency}
                               language={language}
                               members={boardMembers}
                               onEdit={() => openEditEvent(event)}
@@ -972,7 +971,7 @@ function App() {
               butterflies={preferences.butterflies} squirrels={preferences.squirrel} />}
         </StickerBoard>
         </div>
-        {activeBoard && <TaskList key={`${activeBoard.id}-${weekStartKey}`} week={weekStartKey} members={boardMembers} board={activeBoard.id} he={language === 'he'} />}
+        {activeBoard && <TaskList presets={dutyTemplates.filter(item => untimedKeys.includes(item.key))} key={`${activeBoard.id}-${weekStartKey}`} week={weekStartKey} members={boardMembers} board={activeBoard.id} he={language === 'he'} search={search} searchLocale={searchLocale} />}
         </div>
         {account?.admin && <AdminPanel language={language} t={t} currentUserId={account.id} onBoardCreated={(board) => {
           setBoards((current) => [...current, board])
@@ -985,12 +984,31 @@ function App() {
           activePage === 'members' ? <MembersPanel members={boardMembers} loading={membersLoading} t={t} /> :
           <section className="display-settings">
             <h1>{displayTitle}</h1>
+            <div className="display-selectors">
+              <label htmlFor="boardSelect">{t.workspace}</label>
+              <select id="boardSelect" className="board-select" value={boardId} onChange={(event) => selectBoard(event.target.value)}>
+                {boards.map((board) => <option value={board.id} key={board.id}>{getBoardName(board)}</option>)}
+              </select>
+              <label htmlFor="calendarSelect">{language === 'he' ? 'שיטת תאריך' : 'Date system'}</label>
+              <select id="calendarSelect" className="board-select" value={calendarSystem} onChange={(event) => setCalendarSystem(event.target.value as CalendarSystem)}>
+                <option value="hebrew">{t.hebrew}</option>
+                <option value="gregorian">{t.gregorian}</option>
+              </select>
+
+              <label htmlFor="groupSelect">{language === 'he' ? 'קיבוץ שורות בלוח השבועי' : 'Weekly row grouping'}</label>
+              <select id="groupSelect" className="board-select"
+                value={preferences.groupByUser ? 'user' : 'period'} onChange={() => toggle('groupByUser')}>
+                <option value="period">{language === 'he' ? 'לפי חלקי היום' : 'By time of day'}</option>
+                <option value="user">{language === 'he' ? 'לפי משתמש' : 'By user'}</option>
+              </select>
+            </div>
             {([
               ['butterflies', language === 'he' ? 'פרפרים שעפים ונחים על אירועים' : 'Butterflies that land on events'],
               ['squirrel', language === 'he' ? 'סנאים שקופצים ואוספים אגוזים בין האירועים' : 'Squirrels hopping and gathering nuts between events'],
               ['events', language === 'he' ? 'הנפשות ביצירה, בעריכה ובמחיקה של אירועים' : 'Animate event creation, edits and deletion'],
               ['hideStickers', language === 'he' ? 'הסתרת מדבקות מהלוח ומהדפסה' : 'Hide stickers in the board and printout'],
               ['hideCreators', language === 'he' ? 'הסתרת שמות היוצרים של אירועים ותורנויות' : 'Hide creator names for events and duties'],
+              ['hideDutyFrequency', language === 'he' ? 'הסתרת התוויות ״תורנות יומית״ ו״תורנות שבועית״' : 'Hide daily and weekly duty labels'],
             ] as const).map(([name, label]) => <label key={name}>
               <input type="checkbox" checked={preferences[name]} onChange={() => toggle(name)} />{label}
             </label>)}
@@ -1000,7 +1018,7 @@ function App() {
 
       {eventModalOpen && (
         <div className="modal-backdrop" onClick={(event) => { if (event.target === event.currentTarget) closeEventModal() }}>
-          <form className="dialog-card" role="dialog" aria-modal="true" aria-labelledby="eventDialogTitle" onSubmit={handleEventSubmit}>
+          <form className="dialog-card event-editor" role="dialog" aria-modal="true" aria-labelledby="eventDialogTitle" onSubmit={handleEventSubmit}>
             <h2 id="eventDialogTitle">{editingOccurrenceDate ? t.editThisDay : editingEventId ? t.editEvent : t.newEvent}</h2>
             {!editingOccurrenceDate && <label className="form-field">
               <span>{t.itemType}</span>
@@ -1027,7 +1045,7 @@ function App() {
                     <span>{t.dutyTemplate}</span>
                     <select value={draft.templateId} onChange={(event) => applyDutyTemplate(event.target.value)}>
                       <option value="">{t.customDuty}</option>
-                      {dutyTemplates.map((template) => (
+                      {dutyTemplates.filter(item => !untimedKeys.includes(item.key)).map((template) => (
                         <option value={template.id} key={template.id}>
                           {template.title}{template.defaultAssigneeName ? ` · ${template.defaultAssigneeName}` : ''}
                         </option>
@@ -1466,6 +1484,7 @@ function EventCard({
   isSearchMatch,
   isOwner,
   hideCreators,
+  hideDutyFrequency,
   language,
   members,
   onEdit,
@@ -1479,6 +1498,7 @@ function EventCard({
   isSearchMatch: boolean
   isOwner: boolean
   hideCreators: boolean
+  hideDutyFrequency: boolean
   language: Language
   members: BoardMember[]
   onEdit: () => void
@@ -1490,6 +1510,7 @@ function EventCard({
 }) {
   const t = copy[language]
   const menuRef = useRef<HTMLDivElement>(null)
+  const hideBadge = hideDutyFrequency && event.duty && (event.recurrence === 'daily' || event.recurrence === 'weekly')
   const touchTimer = useRef<number>(undefined)
   const assigneeName = members.find((member) => member.id === event.assignedUserId)?.displayName ?? event.assignedUserName
 
@@ -1551,7 +1572,7 @@ function EventCard({
         )}
         <span className="event-time">{displayTime(event.startTime)}–{displayTime(event.endTime)}</span>
       </div>
-      {(event.duty || event.recurrence) && (
+      {(event.duty || event.recurrence) && !hideBadge && (
         <span className="duty-badge">
           {!event.recurrence ? t.dutyType : event.recurrence === 'range' ? t.dateRange : !event.duty ? t.weeklyEvent
             : event.recurrence === 'daily' ? t.dailyDuty : t.weeklyDuty}

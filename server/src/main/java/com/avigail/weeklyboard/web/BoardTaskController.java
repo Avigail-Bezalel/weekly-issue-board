@@ -25,7 +25,26 @@ public class BoardTaskController {
         this.tasks = tasks;
     }
 
-    public record Title(@NotBlank @Size(max = 200) String title, UUID assigneeId) {}
+    public static class Title {
+        @NotBlank @Size(max = 200) public String title;
+        public Boolean recurring;
+        private UUID assigneeId;
+        private boolean assigneeSpecified;
+
+        public void setAssigneeId(UUID assigneeId) {
+            this.assigneeId = assigneeId;
+            this.assigneeSpecified = true;
+        }
+    }
+
+    private void applyTitleAndAssignee(BoardTask task, Title input) {
+        if (input.assigneeSpecified) {
+            if (input.assigneeId != null) access.requireAccess(input.assigneeId, task.boardId);
+            task.assigneeId = input.assigneeId;
+        }
+        if (input.recurring != null) task.recurring = input.recurring;
+        task.title = input.title.strip();
+    }
 
     private static final ZoneId ZONE = ZoneId.of("Asia/Jerusalem");
 
@@ -49,6 +68,12 @@ public class BoardTaskController {
             start.plusWeeks(1).atStartOfDay(ZONE).toInstant());
     }
 
+    @GetMapping("/titles")
+    public List<String> titles(@PathVariable UUID boardId, @AuthenticationPrincipal AccountPrincipal user) {
+        access.requireAccess(user.getId(), boardId);
+        return tasks.titles(boardId);
+    }
+
     @PostMapping
     public BoardTask add(@PathVariable UUID boardId, @RequestParam(required = false) LocalDate week, @AuthenticationPrincipal AccountPrincipal user,
                          @Valid @RequestBody Title input) {
@@ -56,12 +81,8 @@ public class BoardTaskController {
         BoardTask task = new BoardTask();
         task.boardId = boardId;
         task.weekStart = sunday(week);
-        task.assigneeId = user.getId();
-        if (input.assigneeId() != null) {
-            access.requireAccess(input.assigneeId(), boardId);
-            task.assigneeId = input.assigneeId();
-        }
-        task.title = input.title().strip();
+        task.recurring = Boolean.TRUE.equals(input.recurring);
+        applyTitleAndAssignee(task, input);
         return tasks.save(task);
     }
 
@@ -69,24 +90,27 @@ public class BoardTaskController {
     public BoardTask rename(@PathVariable UUID boardId, @PathVariable UUID id, @AuthenticationPrincipal AccountPrincipal user,
                             @Valid @RequestBody Title input) {
         BoardTask task = task(boardId, id, user);
-        if (input.assigneeId() != null) {
-            access.requireAccess(input.assigneeId(), boardId);
-            task.assigneeId = input.assigneeId();
-        }
-        task.title = input.title().strip();
+        applyTitleAndAssignee(task, input);
         return tasks.save(task);
     }
 
+    @org.springframework.transaction.annotation.Transactional
     @PutMapping("/{id}/status")
-    public BoardTask mark(@PathVariable UUID boardId, @PathVariable UUID id, @AuthenticationPrincipal AccountPrincipal user,
+    public BoardTask mark(@PathVariable UUID boardId, @PathVariable UUID id, @RequestParam(required = false) LocalDate week, @AuthenticationPrincipal AccountPrincipal user,
                           @Valid @RequestBody Status input) {
         BoardTask task = task(boardId, id, user);
-        task.done = input.done();
+        if (Boolean.TRUE.equals(task.recurring)) {
+            LocalDate start = sunday(week);
+            if (input.done()) task.completedWeeks.add(start);
+            else task.completedWeeks.remove(start);
+        } else task.done = input.done();
         return tasks.save(task);
     }
 
     @DeleteMapping("/{id}")
     public void remove(@PathVariable UUID boardId, @PathVariable UUID id, @AuthenticationPrincipal AccountPrincipal user) {
-        tasks.delete(task(boardId, id, user));
+        BoardTask task = task(boardId, id, user);
+        task.removed = true;
+        tasks.save(task);
     }
 }
