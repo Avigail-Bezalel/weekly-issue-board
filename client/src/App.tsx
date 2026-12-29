@@ -2,6 +2,7 @@ import { BoardChat } from './BoardChat'
 import { flushSync } from 'react-dom'
 import { BoardAnimal, useBoardDisplay } from './BoardDisplay'
 import { StickerBoard } from './StickerBoard'
+import { TaskList } from './TaskList'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { api, ApiError, type Account, type Board, type BoardMember, type DutyTemplate, type ManagedAccount } from './api'
 import { copy, type Dictionary } from './copy'
@@ -176,6 +177,25 @@ function App() {
   const matchesSearch = (event: CalendarEvent) => !printing && normalizedSearch !== '' &&
     event.title.toLocaleLowerCase(searchLocale).includes(normalizedSearch)
   const visibleEvents = weekEvents
+  const rows: { key: string; label: string; period?: PeriodKey; memberId?: string; events: CalendarEvent[] }[] = []
+  if (preferences.groupByUser) {
+    const members = new Map(boardMembers.map(member => [member.id, member.displayName]))
+    const byUser = new Map<string, CalendarEvent[]>()
+    for (const event of visibleEvents) {
+      const people = new Map(event.participants.map(person => [person.id, person.displayName]))
+      if (event.assignedUserId) people.set(event.assignedUserId, event.assignedUserName ?? event.assignedUserId)
+      if (!people.size) people.set(event.creatorId, event.creatorName)
+      for (const [id, name] of people) {
+        if (!members.has(id)) members.set(id, name)
+        const entries = byUser.get(id) ?? []
+        entries.push(event)
+        byUser.set(id, entries)
+      }
+    }
+    for (const [id, label] of members) rows.push({ key: id, label, memberId: id, events: byUser.get(id) ?? [] })
+  } else {
+    for (const period of periods) rows.push({ key: period, label: t.periodNames[period], period, events: visibleEvents.filter(event => event.period === period) })
+  }
   const secondarySystem: CalendarSystem = calendarSystem === 'hebrew' ? 'gregorian' : 'hebrew'
   const draftWeekStart = getWeekStart(fromDateKey(draft.date))
   const startsAtWeekStart = draft.recurrence === 'none' || (draft.duty && draft.recurrence !== 'range' && !editingEventId)
@@ -384,7 +404,7 @@ function App() {
     setBoardShareStatus('')
     setBoardShareSending(true)
     try {
-      await api.sendBoardEmail(activeBoard.id, boardShareRecipient.trim(), weekStartKey, language)
+      await api.sendBoardEmail(activeBoard.id, boardShareRecipient.trim(), weekStartKey, language, preferences.hideCreators)
       setBoardEmailSent(true)
       setBoardShareStatus(t.boardEmailSent)
     } catch (error) {
@@ -417,7 +437,7 @@ function App() {
     setFormError('')
   }
 
-  function openNewEvent(date = toDateKey(days[dayIndex]), period: PeriodKey = 'morning') {
+  function openNewEvent(date = toDateKey(days[dayIndex]), period: PeriodKey = 'morning', memberId?: string) {
     const startTime = period === 'morning' ? '09:00' : period === 'lunch' ? '13:00' : '18:00'
     const endTime = period === 'morning' ? '10:00' : period === 'lunch' ? '14:00' : '19:00'
     setDraft({
@@ -431,7 +451,7 @@ function App() {
       endDate: '',
       templateId: '',
       assignedUserId: null,
-      participantIds: [],
+      participantIds: memberId ? [memberId] : [],
       color: null,
       selectedDays: [fromDateKey(date).getDay()],
     })
@@ -764,7 +784,7 @@ function App() {
         </div>
       </aside>
 
-      {activeBoard && activePage === 'calendar' && <BoardChat key={activeBoard.id} board={activeBoard.id} he={language === 'he'} saved={savedChatEvent} review={(event, existing) => {
+      {activeBoard && activePage === 'calendar' && <BoardChat key={activeBoard.id} board={activeBoard.id} boardName={getBoardName(activeBoard)} he={language === 'he'} saved={savedChatEvent} review={(event, existing) => {
         const date = fromDateKey(event.date)
         setWeekStart(getWeekStart(date))
         setDayIndex(date.getDay())
@@ -837,6 +857,11 @@ function App() {
               <option value="gregorian">{t.gregorian}</option>
             </select>
             <label className="visually-hidden" htmlFor="calendarSearch">{t.search}</label>
+            <select className="board-select" aria-label={language === 'he' ? 'קיבוץ שורות בלוח השבועי' : 'Weekly row grouping'}
+              value={preferences.groupByUser ? 'user' : 'period'} onChange={() => toggle('groupByUser')}>
+              <option value="period">{language === 'he' ? 'לפי חלקי היום' : 'By time of day'}</option>
+              <option value="user">{language === 'he' ? 'לפי משתמש' : 'By user'}</option>
+            </select>
             <input id="calendarSearch" className="search-input" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t.search} />
           </div>
         </section>
@@ -866,6 +891,8 @@ function App() {
             )
           })}
         </div>
+        <div className="calendar-with-tasks">
+        <div className="task-calendar" dir={language === 'he' ? 'rtl' : 'ltr'}>
         <StickerBoard key={`${account?.id}-${boardId}-${weekStartKey}`} board={boardId} week={weekStartKey}
           hebrew={language === 'he'} motion={preferences.events} label={t.calendar} hideStickers={preferences.hideStickers}>
           <table className="calendar-table" dir={calendarSystem === 'gregorian' ? 'ltr' : 'rtl'}>
@@ -885,16 +912,16 @@ function App() {
               </tr>
             </thead>
             <tbody>
-              {periods.map((period) => (
-                <tr key={period}>
+              {rows.map(({ key, label, period, memberId, events: rowEvents }) => (
+                <tr key={key}>
                   <th className="period-label" scope="row">
-                    <span className="period-icon" aria-hidden="true">{period === 'morning' ? '☀' : period === 'lunch' ? '◷' : '☾'}</span>
-                    {t.periodNames[period]}
+                    {period && <span className="period-icon" aria-hidden="true">{period === 'morning' ? '☀' : period === 'lunch' ? '◷' : '☾'}</span>}
+                    <bdi>{label}</bdi>
                   </th>
                   {days.map((date) => {
                     const dateKey = toDateKey(date)
-                    const cellEvents = visibleEvents
-                      .filter((event) => event.date === dateKey && event.period === period)
+                    const cellEvents = rowEvents
+                      .filter((event) => event.date === dateKey)
                       .sort((first, second) => first.startTime.localeCompare(second.startTime))
                     const isSabbath = date.getDay() === 6
                     return (
@@ -910,7 +937,7 @@ function App() {
                           if (event) void moveEventToDate(event, dateKey)
                         }}
                         onClick={(clickEvent) => {
-                          if (!(clickEvent.target as HTMLElement).closest('.event-card, button, select')) openNewEvent(dateKey, period)
+                          if (!(clickEvent.target as HTMLElement).closest('.event-card, button, select')) openNewEvent(dateKey, period, memberId)
                         }}>
                         {cellEvents.length === 0
                           ? <span className="empty-cell" aria-hidden="true" />
@@ -920,6 +947,7 @@ function App() {
                               event={event}
                               isSearchMatch={matchesSearch(event)}
                               isOwner={event.creatorId === account?.id}
+                              hideCreators={preferences.hideCreators}
                               language={language}
                               members={boardMembers}
                               onEdit={() => openEditEvent(event)}
@@ -930,8 +958,8 @@ function App() {
                               onShare={() => setSharedEvent(event)}
                             />
                           ))}</div>}
-                        <button className="cell-add-button" type="button" aria-label={`${t.addEvent}: ${t.days[date.getDay()]}, ${formatCalendarDate(date, calendarSystem, language)}, ${t.periodNames[period]}`}
-                          onClick={() => openNewEvent(dateKey, period)}>+</button>
+                        <button className="cell-add-button" type="button" aria-label={`${t.addEvent}: ${t.days[date.getDay()]}, ${formatCalendarDate(date, calendarSystem, language)}, ${label}`}
+                          onClick={() => openNewEvent(dateKey, period, memberId)}>+</button>
                       </td>
                     )
                   })}
@@ -943,6 +971,9 @@ function App() {
             <BoardAnimal key={`${preferences.butterflies}-${preferences.squirrel}`}
               butterflies={preferences.butterflies} squirrels={preferences.squirrel} />}
         </StickerBoard>
+        </div>
+        {activeBoard && <TaskList key={`${activeBoard.id}-${weekStartKey}`} week={weekStartKey} members={boardMembers} board={activeBoard.id} he={language === 'he'} />}
+        </div>
         {account?.admin && <AdminPanel language={language} t={t} currentUserId={account.id} onBoardCreated={(board) => {
           setBoards((current) => [...current, board])
           selectBoard(board.id)
@@ -959,6 +990,7 @@ function App() {
               ['squirrel', language === 'he' ? 'סנאים שקופצים ואוספים אגוזים בין האירועים' : 'Squirrels hopping and gathering nuts between events'],
               ['events', language === 'he' ? 'הנפשות ביצירה, בעריכה ובמחיקה של אירועים' : 'Animate event creation, edits and deletion'],
               ['hideStickers', language === 'he' ? 'הסתרת מדבקות מהלוח ומהדפסה' : 'Hide stickers in the board and printout'],
+              ['hideCreators', language === 'he' ? 'הסתרת שמות היוצרים של אירועים ותורנויות' : 'Hide creator names for events and duties'],
             ] as const).map(([name, label]) => <label key={name}>
               <input type="checkbox" checked={preferences[name]} onChange={() => toggle(name)} />{label}
             </label>)}
@@ -1433,6 +1465,7 @@ function EventCard({
   event,
   isSearchMatch,
   isOwner,
+  hideCreators,
   language,
   members,
   onEdit,
@@ -1445,6 +1478,7 @@ function EventCard({
   event: CalendarEvent
   isSearchMatch: boolean
   isOwner: boolean
+  hideCreators: boolean
   language: Language
   members: BoardMember[]
   onEdit: () => void
@@ -1511,7 +1545,12 @@ function EventCard({
       onPointerUp={cancelTouch}
     >
       <span className="event-actor" aria-hidden="true" />
-      <div className="event-meta"><span className="event-creator" style={getPersonColor(event.creatorId, event.creatorName)}>{event.creatorName}</span><span className="event-time">{displayTime(event.startTime)}–{displayTime(event.endTime)}</span></div>
+      <div className="event-meta">
+        {!hideCreators && (
+          <span className="event-creator" style={getPersonColor(event.creatorId, event.creatorName)}>{event.creatorName}</span>
+        )}
+        <span className="event-time">{displayTime(event.startTime)}–{displayTime(event.endTime)}</span>
+      </div>
       {(event.duty || event.recurrence) && (
         <span className="duty-badge">
           {!event.recurrence ? t.dutyType : event.recurrence === 'range' ? t.dateRange : !event.duty ? t.weeklyEvent

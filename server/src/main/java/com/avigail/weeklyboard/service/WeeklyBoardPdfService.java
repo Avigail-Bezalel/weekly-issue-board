@@ -39,9 +39,14 @@ public class WeeklyBoardPdfService {
 
     public byte[] render(String boardName, LocalDate start, List<EventResponse> events, boolean hebrew)
         throws IOException {
+        return render(boardName, start, events, hebrew, false);
+    }
+
+    public byte[] render(String boardName, LocalDate start, List<EventResponse> events, boolean hebrew,
+                         boolean hideCreators) throws IOException {
         LocalDate end = start.plusDays(6);
         List<BufferedImage> images = new ArrayList<>();
-        Page page = new Page(boardName, start, end, hebrew, 1);
+        Page page = new Page(boardName, start, end, hebrew, hideCreators, 1);
         for (int dayIndex = 0; dayIndex < 7; dayIndex++) {
             LocalDate date = start.plusDays(dayIndex);
             List<EventResponse> dayEvents = events.stream()
@@ -49,7 +54,7 @@ public class WeeklyBoardPdfService {
                 .toList();
             if (page.y + 120 > HEIGHT - MARGIN) {
                 images.add(page.finish());
-                page = new Page(boardName, start, end, hebrew, images.size() + 1);
+                page = new Page(boardName, start, end, hebrew, hideCreators, images.size() + 1);
             }
             page.dayHeading(date);
             if (dayEvents.isEmpty()) {
@@ -59,7 +64,7 @@ public class WeeklyBoardPdfService {
                 int eventHeight = page.eventHeight(event);
                 if (page.y + eventHeight > HEIGHT - MARGIN) {
                     images.add(page.finish());
-                    page = new Page(boardName, start, end, hebrew, images.size() + 1);
+                    page = new Page(boardName, start, end, hebrew, hideCreators, images.size() + 1);
                     page.dayHeading(date);
                 }
                 page.event(event);
@@ -86,10 +91,12 @@ public class WeeklyBoardPdfService {
         private final BufferedImage image = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
         private final Graphics2D graphics = image.createGraphics();
         private final boolean hebrew;
+        private final boolean hideCreators;
         private int y;
 
-        private Page(String boardName, LocalDate start, LocalDate end, boolean hebrew, int number) {
+        private Page(String boardName, LocalDate start, LocalDate end, boolean hebrew, boolean hideCreators, int number) {
             this.hebrew = hebrew;
+            this.hideCreators = hideCreators;
             graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             graphics.setColor(Color.WHITE);
@@ -141,10 +148,10 @@ public class WeeklyBoardPdfService {
                 draw(line, MARGIN + 18, y);
                 y += 30;
             }
-            String creator = event.creatorName() == null ? "" : event.creatorName();
-            String assignee = event.assignedUserName();
-            String byline = assignee == null ? creator
-                : creator + (hebrew ? " · אחראי/ת: " : " · Assigned: ") + assignee;
+            String creator = hideCreators || event.creatorName() == null ? "" : event.creatorName();
+            String assignee = event.assignedUserName() == null ? ""
+                : (hebrew ? "אחראי/ת: " : "Assigned: ") + event.assignedUserName();
+            String byline = String.join(" · ", List.of(creator, assignee).stream().filter(s -> !s.isBlank()).toList());
             graphics.setColor(new Color(105, 114, 132));
             draw(byline, META_FONT, MARGIN + 18, y);
             y += 27;

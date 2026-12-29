@@ -10,6 +10,10 @@ import java.time.LocalDate;
 public record ShareBoardEmailRequest(
     @NotBlank @Email @Size(max = 254) String recipient,
     @NotNull LocalDate weekStart,
-    @Pattern(regexp = "^(he|en)$") String language
+    @Pattern(regexp = "^(he|en)$") String language,
+    boolean hideCreators
 ) {
+    public ShareBoardEmailRequest(String recipient, LocalDate weekStart, String language) {
+        this(recipient, weekStart, language, false);
+    }
 }

@@ -1,10 +1,17 @@
 # Matityahu Family Boards and Weekly Calendar
 
-A bilingual workspace of permission-based boards with a weekly calendar view,
-planned as a learning project built with Java and Spring Boot.
+A bilingual family calendar built with Java and Spring Boot. Members can view
+their boards, coordinate weekly duties, and use the board chatbot to plan events.
 
 מערכת לוחות עם הרשאות ותצוגת יומן שבועית, המתוכננת כפרויקט לימודי המבוסס על
 Java ו־Spring Boot.
+
+## Board chatbot
+
+Open the chat on a board and ask “What’s on today?” to see that board’s schedule.
+To add an event, describe it in Hebrew or English. The chatbot asks for missing
+details and opens a draft for you to review and save. Set `GROQ_API_KEY` in the
+backend environment to enable the Groq integration.
 
 ## Current implementation
 
@@ -46,17 +53,15 @@ decisions and full requirements are in [`spec.md`](./spec.md).
 - Support English and Hebrew, including left-to-right and right-to-left layouts.
 - No item statuses or priorities in the first version.
 
-## Proposed technology
+## Technology
 
 - **Backend:** Java, Spring Boot, Spring Web, Spring Data JPA, Bean Validation,
   and Spring Security.
-- **Database:** PostgreSQL; H2 may be used for isolated tests.
+- **Database:** File-based H2 for local development. PostgreSQL is planned for hosted deployment.
 - **Frontend:** React with TypeScript and Vite.
 - **API:** REST endpoints for accounts, boards, permissions, sharing links, and items.
-- **Tests:** Unit and integration tests for core application behavior.
-
-Spring Boot and PostgreSQL are the planned production stack. Local development
-uses H2 unless PostgreSQL connection settings are provided.
+- **Tests:** Automated backend tests cover authentication, board chat, and board
+  email sharing. Run them from the repository root with `mvn -f server/pom.xml test`.
 
 See [`spec.md`](./spec.md) for the full project specification and open decisions.
 
@@ -176,10 +181,13 @@ settings directly to the internet. Event-link sharing is not implemented.
 1. Decide the remaining board and item permission rules.
 2. Configure PostgreSQL for a hosted environment.
 3. Add secure event-link sharing and email provider setup for hosted deployment.
-4. Add automated backend and frontend tests.
+4. Add automated frontend tests.
 5. Deploy the application behind HTTPS.
 
 ## שפה עברית
+
+הצ׳אטבוט זמין מתוך הלוח. אפשר לשאול ״מה יש היום?״ או לתאר אירוע חדש,
+להשלים פרטים בשיחה ולבדוק את הטיוטה לפני השמירה.
 
 הפרויקט מתוכנן לכלול:
 

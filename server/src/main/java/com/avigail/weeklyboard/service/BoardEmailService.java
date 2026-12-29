@@ -56,7 +56,8 @@ public class BoardEmailService {
             + request.weekStart().plusDays(6).format(DateTimeFormatter.ISO_DATE);
         try {
             byte[] attachment = pdf.render(boardName, request.weekStart(),
-                events.list(userId, boardId, request.weekStart(), request.weekStart().plusDays(6)), hebrew);
+                events.list(userId, boardId, request.weekStart(), request.weekStart().plusDays(6)),
+                hebrew, request.hideCreators());
             MimeMessage message = sender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
             helper.setFrom(from);

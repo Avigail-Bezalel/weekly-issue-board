@@ -110,7 +110,13 @@ export interface ChatDraft {
   weekly: boolean
 }
 
+export interface BoardTask { assigneeId: string | null; id: string; title: string; done: boolean }
 export const api = {
+  tasks: (board: string, week: string, signal: AbortSignal) => requestJson<BoardTask[]>(`/api/boards/${board}/tasks?week=${week}`, { signal }),
+  addTask: (board: string, week: string, title: string, assigneeId: string) => requestJson<BoardTask>(`/api/boards/${board}/tasks?week=${week}`, { method: 'POST', body: jsonBody({ title, assigneeId }) }),
+  renameTask: (board: string, id: string, title: string, assigneeId: string) => requestJson<BoardTask>(`/api/boards/${board}/tasks/${id}/title`, { method: 'PUT', body: jsonBody({ title, assigneeId }) }),
+  markTask: (board: string, id: string, done: boolean) => requestJson<BoardTask>(`/api/boards/${board}/tasks/${id}/status`, { method: 'PUT', body: jsonBody({ done }) }),
+  removeTask: (board: string, id: string) => requestVoid(`/api/boards/${board}/tasks/${id}`, { method: 'DELETE' }),
   chat: (board: string, today: string, turns: ChatTurn[], previous: ChatDraft | null) =>
     requestJson<{ text: string; draft: ChatDraft | null }>(`/api/boards/${encodeURIComponent(board)}/chat`, {
       method: 'POST', body: jsonBody({ today, turns, previous }),
@@ -153,9 +159,9 @@ export const api = {
   boardMembers: (boardId: BoardId) =>
     requestJson<BoardMember[]>(`/api/boards/${encodeURIComponent(boardId)}/members`),
 
-  sendBoardEmail: (boardId: BoardId, recipient: string, weekStart: string, language: 'he' | 'en') =>
+  sendBoardEmail: (boardId: BoardId, recipient: string, weekStart: string, language: 'he' | 'en', hideCreators = false) =>
     requestVoid(`/api/boards/${encodeURIComponent(boardId)}/share-email`, {
-      method: 'POST', body: jsonBody({ recipient, weekStart, language }),
+      method: 'POST', body: jsonBody({ recipient, weekStart, language, hideCreators }),
     }),
 
   dutyTemplates: (boardId: BoardId) =>
