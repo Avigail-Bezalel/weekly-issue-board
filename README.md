@@ -73,7 +73,7 @@ administrator values are used only when the database is first created.
 ```powershell
 $env:APP_PIN_PEPPER = Read-Host "Enter the existing private pepper"
 $env:APP_BOOTSTRAP_ADMIN_USERNAME = "owner"
-$env:APP_BOOTSTRAP_ADMIN_DISPLAY_NAME = "Family Admin"
+$env:APP_BOOTSTRAP_ADMIN_DISPLAY_NAME = "Admin"
 $env:APP_BOOTSTRAP_ADMIN_PIN = Read-Host "Choose the administrator's 4-digit PIN"
 $env:APP_BOOTSTRAP_FAMILY_PIN = Read-Host "Enter the temporary four-digit family PIN"
 # mvn -f server\pom.xml spring-boot:run
@@ -109,7 +109,7 @@ signing in with their existing PINs.
 ```powershell
 $env:APP_PIN_PEPPER = Read-Host "Enter the existing private pepper"
 $env:APP_BOOTSTRAP_ADMIN_USERNAME = "owner"
-$env:APP_BOOTSTRAP_ADMIN_DISPLAY_NAME = "Family Admin"
+$env:APP_BOOTSTRAP_ADMIN_DISPLAY_NAME = "Admin"
 $env:APP_BOOTSTRAP_ADMIN_PIN = Read-Host "Choose the administrator's 4-digit PIN"
 $env:APP_BOOTSTRAP_FAMILY_PIN = Read-Host "Enter the temporary four-digit family PIN"
 docker compose up -d --build

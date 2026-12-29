@@ -1,8 +1,13 @@
+import { BoardChat } from './BoardChat'
+import { flushSync } from 'react-dom'
+import { BoardAnimal, useBoardDisplay } from './BoardDisplay'
+import { StickerBoard } from './StickerBoard'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { api, ApiError, type Account, type Board, type BoardMember, type DutyTemplate, type ManagedAccount } from './api'
 import { copy, type Dictionary } from './copy'
 import {
   addDays,
+  calendarMonth,
   formatCalendarDate,
   fromDateKey,
   getWeekStart,
@@ -11,7 +16,7 @@ import {
   type CalendarSystem,
   type Language,
 } from './dateUtils'
-import type { BoardId, CalendarEvent, PeriodKey } from './storage'
+import type { BoardId, CalendarEvent, EventConflict, PeriodKey } from './storage'
 import './App.css'
 
 interface EventDraft {
@@ -20,9 +25,12 @@ interface EventDraft {
   startTime: string
   endTime: string
   period: PeriodKey
-  recurrence: 'none' | 'daily' | 'weekly'
+  duty: boolean
+  recurrence: 'none' | 'daily' | 'weekly' | 'range'
+  endDate: string
   templateId: string
   assignedUserId: string | null
+  participantIds: string[]
   color: string | null
   selectedDays: number[]
 }
@@ -69,6 +77,7 @@ function preferredBoardId(availableBoards: Board[]): string {
 function App() {
   const [language, setLanguage] = useState<Language>('he')
   const [calendarSystem, setCalendarSystem] = useState<CalendarSystem>('hebrew')
+  const [dayIndex, setDayIndex] = useState(() => new Date().getDay())
   const [weekStart, setWeekStart] = useState(() => getWeekStart(new Date()))
   const [authState, setAuthState] = useState<AuthState>('loading')
   const [authError, setAuthError] = useState('')
@@ -81,15 +90,20 @@ function App() {
   const saveInProgress = useRef(false)
   const saveToListOnConfirm = useRef(false)
   const [boardId, setBoardId] = useState<BoardId>('')
-  const [activePage, setActivePage] = useState<'calendar' | 'members'>('calendar')
+  const [activePage, setActivePage] = useState<'calendar' | 'members' | 'display'>('calendar')
+  const { preferences, toggle } = useBoardDisplay(account?.id)
+  const displayTitle = language === 'he' ? 'הגדרות תצוגה' : 'Display settings'
   const [events, setEvents] = useState<CalendarEvent[]>([])
   const [eventsLoading, setEventsLoading] = useState(false)
   const [eventsError, setEventsError] = useState('')
+  const [saveWarning, setSaveWarning] = useState<EventConflict | null>(null)
   const [search, setSearch] = useState('')
   const [printing, setPrinting] = useState(false)
   const [eventModalOpen, setEventModalOpen] = useState(false)
   const [sabbathWarningOpen, setSabbathWarningOpen] = useState(false)
   const [editingEventId, setEditingEventId] = useState<string | null>(null)
+  const [savedChatEvent, setSavedChatEvent] = useState<CalendarEvent | null>(null)
+  const reviewingChat = useRef(false)
   const [editingOccurrenceDate, setEditingOccurrenceDate] = useState<string | null>(null)
   const [sharedEvent, setSharedEvent] = useState<CalendarEvent | null>(null)
   const [boardShareOpen, setBoardShareOpen] = useState(false)
@@ -106,9 +120,12 @@ function App() {
     startTime: '09:00',
     endTime: '10:00',
     period: 'morning',
+    duty: false,
     recurrence: 'none',
+    endDate: '',
     templateId: '',
     assignedUserId: null,
+    participantIds: [],
     color: null,
     selectedDays: [weekStart.getDay()],
   })
@@ -120,6 +137,22 @@ function App() {
     () => Array.from({ length: 7 }, (_, index) => addDays(weekStart, index)),
     [weekStart],
   )
+  const [todayKey, setTodayKey] = useState(() => toDateKey(new Date()))
+  useEffect(() => {
+    const refreshToday = () => setTodayKey(toDateKey(new Date()))
+    const timer = window.setInterval(refreshToday, 60000)
+    window.addEventListener('focus', refreshToday)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refreshToday)
+    }
+  }, [])
+  function goToToday() {
+    const now = new Date()
+    setTodayKey(toDateKey(now))
+    setDayIndex(now.getDay())
+    setWeekStart(getWeekStart(now))
+  }
   const weekStartKey = toDateKey(days[0])
   const weekEndKey = toDateKey(days[6])
   const activeBoard = boards.find((board) => board.id === boardId) ?? null
@@ -138,11 +171,20 @@ function App() {
   const boardShareOutlook = `https://outlook.office.com/mail/deeplink/compose?subject=${encodeURIComponent(boardShareSubject)}&body=${encodeURIComponent(boardShareBody)}`
   const boardShareIsLocal = boardShareUrl && ['localhost', '127.0.0.1', '[::1]'].includes(boardShareUrl.hostname)
   const weekEvents = events.filter((event) => event.boardId === boardId)
-  const normalizedSearch = search.trim().toLocaleLowerCase(language === 'he' ? 'he-IL' : 'en-US')
-  const visibleEvents = weekEvents.filter((event) => printing ||
-    event.title.toLocaleLowerCase(language === 'he' ? 'he-IL' : 'en-US').includes(normalizedSearch),
-  )
+  const searchLocale = language === 'he' ? 'he-IL' : 'en-US'
+  const normalizedSearch = search.trim().toLocaleLowerCase(searchLocale)
+  const matchesSearch = (event: CalendarEvent) => !printing && normalizedSearch !== '' &&
+    event.title.toLocaleLowerCase(searchLocale).includes(normalizedSearch)
+  const visibleEvents = weekEvents
   const secondarySystem: CalendarSystem = calendarSystem === 'hebrew' ? 'gregorian' : 'hebrew'
+  const draftWeekStart = getWeekStart(fromDateKey(draft.date))
+  const startsAtWeekStart = draft.recurrence === 'none' || (draft.duty && draft.recurrence !== 'range' && !editingEventId)
+  const showDateField = !!editingOccurrenceDate || !draft.date || draft.selectedDays.length <= 1 || draft.recurrence === 'range'
+  const dayDates = weekdayKeys.map((weekday, index) => {
+    if (!draft.date) return ''
+    const date = startsAtWeekStart ? toDateKey(addDays(draftWeekStart, index)) : weekdayDateFrom(draft.date, weekday)
+    return draft.recurrence !== 'none' && draft.endDate && date > draft.endDate ? '' : date
+  })
 
   useEffect(() => {
     document.documentElement.lang = language
@@ -198,6 +240,7 @@ function App() {
   }, [sabbathWarningOpen])
 
   useEffect(() => {
+    setSaveWarning(null)
     if (authState !== 'signed-in' || !boardId || account?.pinChangeRequired) {
       setEvents([])
       setBoardMembers([])
@@ -266,7 +309,7 @@ function App() {
     try {
       const currentAccount = await api.login(username, pin)
       setSearch('')
-      setWeekStart(getWeekStart(new Date()))
+      goToToday()
       setEvents([])
       setEventsError('')
       setAccount(currentAccount)
@@ -291,7 +334,7 @@ function App() {
     setBoardId('')
     setEvents([])
     setSearch('')
-    setWeekStart(getWeekStart(new Date()))
+    goToToday()
     setEventsError('')
     setBoardMembers([])
     setActivePage('calendar')
@@ -366,6 +409,7 @@ function App() {
   }
 
   function closeEventModal() {
+    reviewingChat.current = false
     setEventModalOpen(false)
     setSabbathWarningOpen(false)
     setEditingEventId(null)
@@ -373,7 +417,7 @@ function App() {
     setFormError('')
   }
 
-  function openNewEvent(date = weekStartKey, period: PeriodKey = 'morning') {
+  function openNewEvent(date = toDateKey(days[dayIndex]), period: PeriodKey = 'morning') {
     const startTime = period === 'morning' ? '09:00' : period === 'lunch' ? '13:00' : '18:00'
     const endTime = period === 'morning' ? '10:00' : period === 'lunch' ? '14:00' : '19:00'
     setDraft({
@@ -382,9 +426,12 @@ function App() {
       startTime,
       endTime,
       period,
+      duty: false,
       recurrence: 'none',
+      endDate: '',
       templateId: '',
       assignedUserId: null,
+      participantIds: [],
       color: null,
       selectedDays: [fromDateKey(date).getDay()],
     })
@@ -401,12 +448,16 @@ function App() {
       startTime: displayTime(event.startTime),
       endTime: displayTime(event.endTime),
       period: event.period,
+      duty: event.duty,
       recurrence: event.recurrence ?? 'none',
+      endDate: event.endDate ?? '',
       templateId: '',
       assignedUserId: occurrenceOnly ? event.assignedUserId : event.seriesAssigneeId,
+      participantIds: event.participants.map((participant) => participant.id),
       color: event.color,
       selectedDays: occurrenceOnly ? [fromDateKey(event.date).getDay()]
         : event.weekdays?.length ? event.weekdays.map((day) => weekdayKeys.indexOf(day))
+        : event.recurrence === 'range' ? [0, 1, 2, 3, 4, 5, 6]
         : event.recurrence === 'daily' ? [0, 1, 2, 3, 4, 5]
         : [fromDateKey(event.seriesStartDate).getDay()],
     })
@@ -456,13 +507,16 @@ function App() {
       endTime: draft.endTime,
       period: draft.period,
       recurrence: draft.recurrence === 'none' ? null : draft.recurrence,
+      duty: draft.duty,
+      endDate: draft.recurrence === 'none' ? null : draft.endDate || null,
       assignedUserId: draft.assignedUserId,
+      participantIds: draft.participantIds,
       color: draft.color,
       weekdays: draft.recurrence === 'none' ? [] : draft.selectedDays.map((day) => weekdayKeys[day]),
     }
 
     try {
-      if (addToList && draft.recurrence !== 'none' && !draft.templateId) {
+      if (addToList && draft.duty && (draft.recurrence === 'daily' || draft.recurrence === 'weekly') && !draft.templateId) {
         const template = await api.createDutyTemplate(activeBoard.id, {
           title: draft.title.trim(), recurrence: draft.recurrence,
           weekday: draft.recurrence === 'weekly' ? weekdayKeys[draft.selectedDays[0]] : null,
@@ -473,50 +527,37 @@ function App() {
         setDutyTemplates((current) => [...current, template])
         setDraft((current) => ({ ...current, templateId: template.id }))
       }
+      const saved: CalendarEvent[] = []
       if (editingEventId && editingOccurrenceDate) {
-        await api.updateEventOccurrence({
+        saved.push(await api.updateEventOccurrence({
           ...values, id: editingEventId, date: editingOccurrenceDate,
-          creatorId: account?.id ?? '', creatorName: account?.displayName ?? '',
-          seriesStartDate: draft.date, seriesAssigneeId: draft.assignedUserId,
-          assignedUserName: null,
-        })
-      } else if (editingEventId && draft.recurrence === 'none') {
-        const start = getWeekStart(fromDateKey(draft.date))
-        const selectedDates = draft.selectedDays.map((day) => toDateKey(addDays(start, day)))
-        await api.updateEvent({
-          ...values, date: selectedDates[0], id: editingEventId,
-          creatorId: account?.id ?? '', creatorName: account?.displayName ?? '',
-          seriesStartDate: selectedDates[0], seriesAssigneeId: null, assignedUserName: null,
-        })
-        await Promise.all(selectedDates.slice(1).map((date) => api.createEvent(activeBoard.id, {
-          ...values, date,
-        })))
-      } else if (editingEventId) {
-        await api.updateEvent({
-          ...values,
-          id: editingEventId,
-          boardId: activeBoard.id,
-          creatorId: account?.id ?? '',
-          creatorName: account?.displayName ?? '',
-          seriesStartDate: draft.date,
-          seriesAssigneeId: draft.assignedUserId,
-          assignedUserName: null,
-        })
-      } else {
-        if (draft.recurrence === 'none') {
-          const start = getWeekStart(fromDateKey(draft.date))
-          await Promise.all(draft.selectedDays.map((day) => api.createEvent(activeBoard.id, {
-            ...values, date: toDateKey(addDays(start, day)),
-          })))
-        } else {
-          await api.createEvent(activeBoard.id, {
-            ...values, date: toDateKey(getWeekStart(fromDateKey(draft.date))),
-          })
+        }))
+      } else if (draft.recurrence === 'none') {
+        const selectedDates = draft.selectedDays.map((day) => dayDates[day])
+        if (editingEventId) {
+          const date = selectedDates.shift()!
+          saved.push(await api.updateEvent({ ...values, date, id: editingEventId }))
         }
+        saved.push(...await Promise.all(selectedDates.map((date) => api.createEvent(activeBoard.id, { ...values, date }))))
+      } else if (editingEventId) {
+        saved.push(await api.updateEvent({ ...values, id: editingEventId }))
+      } else {
+        saved.push(await api.createEvent(activeBoard.id, {
+          ...values, date: startsAtWeekStart ? toDateKey(draftWeekStart) : draft.date,
+        }))
       }
+      if (reviewingChat.current) setSavedChatEvent(saved.length === 1 ? saved[0] : null)
+      setSaveWarning(saved.find((event) => event.conflict)?.conflict ?? null)
       closeEventModal()
       try {
-        setEvents(await api.events(activeBoard.id, weekStartKey, weekEndKey))
+        const refreshed = await api.events(activeBoard.id, weekStartKey, weekEndKey)
+        flushSync(() => setEvents(refreshed))
+        const savedIds = new Set(saved.map(item => item.id))
+        for (const item of refreshed) {
+          if (savedIds.has(item.id) && (!editingOccurrenceDate || editingOccurrenceDate === item.date)) {
+            void animateCard(item, item.id === editingEventId ? 'rainbow' : 'hang')
+          }
+        }
       } catch (reloadError) {
         setEventsError(messageFromError(reloadError, t.requestFailed))
       }
@@ -539,7 +580,12 @@ function App() {
       setFormError(t.chooseDay)
       return
     }
-    if (draft.selectedDays.includes(6) && draft.recurrence !== 'daily') {
+    const scheduledDays = editingOccurrenceDate ? draft.selectedDays : draft.selectedDays.filter((day) => dayDates[day])
+    if (!scheduledDays.length) {
+      setFormError(t.noDaysInRange)
+      return
+    }
+    if (scheduledDays.includes(6) && draft.recurrence !== 'daily') {
       saveToListOnConfirm.current = addToList
       setSabbathWarningOpen(true)
       return
@@ -551,16 +597,56 @@ function App() {
     if (!window.confirm(event.recurrence ? t.deleteDutyConfirm : t.deleteConfirm)) return
     try {
       await api.deleteEvent(event)
+      await Promise.all(events.filter(item => item.id === event.id).map(item => animateCard(item, 'eat')))
+      setEvents(current => current.filter(item => item.id !== event.id))
+      setSaveWarning(null)
       setEvents(await api.events(event.boardId, weekStartKey, weekEndKey))
     } catch (error) {
       setEventsError(messageFromError(error, t.requestFailed))
     }
   }
 
-  async function deleteOneOccurrence(event: CalendarEvent) {
-    if (!window.confirm(t.deleteOccurrenceConfirm)) return
+  async function moveEventToDate(event: CalendarEvent, targetDate: string) {
+    if (!activeBoard || event.date === targetDate) return
+    if (!window.confirm(event.recurrence ? t.moveDutyConfirm : t.moveConfirm)) return
+
     try {
-      await api.deleteEventOccurrence(event)
+      if (event.recurrence) {
+        await api.moveEventOccurrence(event, targetDate)
+      } else {
+        await api.updateEvent({
+          id: event.id,
+          boardId: event.boardId,
+          title: event.title,
+          date: targetDate,
+          startTime: event.startTime,
+          endTime: event.endTime,
+          period: event.period,
+          recurrence: null,
+          duty: event.duty,
+          endDate: null,
+          weekdays: [],
+          assignedUserId: event.assignedUserId,
+          color: event.color,
+          participantIds: event.participants.map((participant) => participant.id),
+        })
+      }
+      setEvents(await api.events(activeBoard.id, weekStartKey, weekEndKey))
+      setSaveWarning(null)
+    } catch (error) {
+      setEventsError(messageFromError(error, t.moveFailed))
+    }
+  }
+
+  async function deleteOccurrence(event: CalendarEvent, fromThisDay: boolean) {
+    if (!window.confirm(fromThisDay ? t.stopFromDayConfirm : t.deleteOccurrenceConfirm)) return
+    try {
+      await api.deleteEventOccurrence(event, fromThisDay)
+      const removed = (item: CalendarEvent) => item.id === event.id &&
+        (fromThisDay ? item.date >= event.date : item.date === event.date)
+      await Promise.all(events.filter(removed).map(item => animateCard(item, 'eat')))
+      setEvents(current => current.filter(item => !removed(item)))
+      setSaveWarning(null)
       setEvents(await api.events(event.boardId, weekStartKey, weekEndKey))
     } catch (error) {
       setEventsError(messageFromError(error, t.requestFailed))
@@ -572,9 +658,8 @@ function App() {
       const updated = await api.assignEventOccurrence(
         event.boardId, event.id, event.date, assignedUserId,
       )
-      setEvents((current) => current.map((item) =>
-        item.id === updated.id && item.date === updated.date ? updated : item
-      ))
+      setSaveWarning(updated.conflict)
+      setEvents(await api.events(event.boardId, weekStartKey, weekEndKey))
     } catch (error) {
       setEventsError(messageFromError(error, t.requestFailed))
     }
@@ -647,6 +732,10 @@ function App() {
           >
             <span aria-hidden="true">◉</span>{t.members}
           </button>
+          <button type="button" className={`sidebar-link${activePage === 'display' ? ' active' : ''}`}
+            aria-current={activePage === 'display' ? 'page' : undefined} onClick={() => setActivePage('display')}>
+            <span aria-hidden="true">⚙</span>{displayTitle}
+          </button>
         </div>
         <div className="sidebar-bottom">
           {!activeBoard?.privateBoard && (
@@ -675,12 +764,28 @@ function App() {
         </div>
       </aside>
 
+      {activeBoard && activePage === 'calendar' && <BoardChat key={activeBoard.id} board={activeBoard.id} he={language === 'he'} saved={savedChatEvent} review={(event, existing) => {
+        const date = fromDateKey(event.date)
+        setWeekStart(getWeekStart(date))
+        setDayIndex(date.getDay())
+        if (existing) openEditEvent(existing)
+        else {
+          setSavedChatEvent(null)
+          openNewEvent(event.date, periodForTime(event.startTime))
+        }
+        reviewingChat.current = true
+        setDraft(previous => ({
+          ...previous, title: event.title, date: event.date, selectedDays: [date.getDay()],
+          startTime: displayTime(event.startTime), endTime: displayTime(event.endTime),
+          period: periodForTime(event.startTime), recurrence: event.weekly ? 'weekly' : 'none',
+        }))
+      }}/>}
       <main className="main-content">
         <header className="topbar">
           <div className="breadcrumbs">
             <span>{t.workspace}</span><span aria-hidden="true">/</span>
             <span>{activeBoard ? getBoardName(activeBoard) : t.workspace}</span>
-            <span aria-hidden="true">/</span><span>{activePage === 'calendar' ? t.calendar : t.members}</span>
+            <span aria-hidden="true">/</span><span>{activePage === 'display' ? displayTitle : activePage === 'calendar' ? t.calendar : t.members}</span>
           </div>
           <div className="top-actions">
             <LanguageButton language={language} onChange={setLanguage} />
@@ -711,15 +816,14 @@ function App() {
               <span><bdi>{formatCalendarDate(days[0], secondarySystem, language, true)}</bdi> – <bdi>{formatCalendarDate(days[6], secondarySystem, language, true)}</bdi></span>
             </div>
             <button className="icon-button" type="button" onClick={() => setWeekStart((current) => addDays(current, 7))} aria-label={t.nextWeek}>›</button>
-            <button className="secondary-button" type="button" onClick={() => setWeekStart(getWeekStart(new Date()))}>{t.thisWeek}</button>
+            <button className="secondary-button" type="button" onClick={goToToday}>{t.thisWeek}</button>
             <button className="secondary-button print-week-button" type="button" onClick={() => setPrinting(true)} disabled={!activeBoard || eventsLoading || printing}>{t.printWeek}</button>
           </div>
         </section>
 
         <section className="summary">
           <p className="summary-copy">
-            <strong>{weekEvents.length}</strong> {t.eventCount}<span> · </span>
-            {activeBoard?.privateBoard ? t.privateVisibility : t.familyVisibility}
+            <strong>{weekEvents.length}</strong> {t.eventCount}
           </p>
           <div className="summary-tools">
             <button className="secondary-button" type="button" onClick={shareBoardByEmail} disabled={!activeBoard}>{t.shareBoard}</button>
@@ -737,9 +841,33 @@ function App() {
           </div>
         </section>
 
+        {saveWarning && (
+          <div className="save-warning" role="status">
+            <span>
+              <strong>{t.savedWithConflict}</strong> · <bdi>{saveWarning.userName}</bdi> · <bdi>{saveWarning.title}</bdi> · <bdi>{formatCalendarDate(fromDateKey(saveWarning.date), calendarSystem, language)}</bdi>
+            </span>
+            <button className="text-action" type="button" onClick={() => setSaveWarning(null)}>{t.close}</button>
+          </div>
+        )}
         {eventsLoading && <p className="loading-note">{t.loading}</p>}
 
-        <section className="calendar-frame" aria-label={t.calendar}>
+        <div className="day-picker" role="group" aria-label={t.calendar}>
+          {days.map((date, index) => {
+            const key = toDateKey(date)
+            const match = weekEvents.some(event => event.date === key && matchesSearch(event))
+            return (
+              <button key={key} type="button" aria-pressed={index === dayIndex}
+                aria-current={key === todayKey ? 'date' : undefined}
+                aria-label={t.days[index] + ' ' + formatCalendarDate(date, calendarSystem, language)}
+                className={match ? 'day-match' : undefined} onClick={() => setDayIndex(index)}>
+                {language === 'he' ? t.days[index].replace('יום ', '') : t.days[index].slice(0, 3)}
+                <strong>{date.getDate()}</strong>
+              </button>
+            )
+          })}
+        </div>
+        <StickerBoard key={`${account?.id}-${boardId}-${weekStartKey}`} board={boardId} week={weekStartKey}
+          hebrew={language === 'he'} motion={preferences.events} label={t.calendar} hideStickers={preferences.hideStickers}>
           <table className="calendar-table" dir={calendarSystem === 'gregorian' ? 'ltr' : 'rtl'}>
             <thead>
               <tr>
@@ -747,9 +875,10 @@ function App() {
                 {days.map((date, index) => {
                   const isSabbath = date.getDay() === 6
                   return (
-                    <th className={`day-heading${isSabbath ? ' sabbath-cell' : ''}`} scope="col" key={toDateKey(date)}>
+                    <th data-selected={index === dayIndex} aria-current={toDateKey(date) === todayKey ? 'date' : undefined} className={`day-heading${isSabbath ? ' sabbath-cell' : ''}`} scope="col" key={toDateKey(date)}>
                       <span className="day-name">{t.days[index]}</span>
-                      <span className="day-date"><bdi>{formatCalendarDate(date, calendarSystem, language)}</bdi> / <bdi>{formatCalendarDate(date, secondarySystem, language)}</bdi></span>
+                      <span className="day-date"><bdi>{formatCalendarDate(date, calendarSystem, language)}</bdi></span>
+                      <span className="day-date-secondary"><bdi>{formatCalendarDate(date, secondarySystem, language)}</bdi></span>
                     </th>
                   )
                 })}
@@ -769,7 +898,17 @@ function App() {
                       .sort((first, second) => first.startTime.localeCompare(second.startTime))
                     const isSabbath = date.getDay() === 6
                     return (
-                      <td className={`period-cell${isSabbath ? ' sabbath-cell' : ''}`} key={`${dateKey}-${period}`}
+                      <td data-selected={date.getDay() === dayIndex} className={`period-cell${isSabbath ? ' sabbath-cell' : ''}`} key={`${dateKey}-${period}`}
+                        data-date={dateKey}
+                        onDragOver={(e) => {
+                          if (e.dataTransfer.types.includes('text/plain')) e.preventDefault()
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault()
+                          const eventId = e.dataTransfer.getData('text/plain')
+                          const event = visibleEvents.find((item) => item.id === eventId)
+                          if (event) void moveEventToDate(event, dateKey)
+                        }}
                         onClick={(clickEvent) => {
                           if (!(clickEvent.target as HTMLElement).closest('.event-card, button, select')) openNewEvent(dateKey, period)
                         }}>
@@ -779,13 +918,14 @@ function App() {
                             <EventCard
                               key={`${event.id}-${event.date}`}
                               event={event}
+                              isSearchMatch={matchesSearch(event)}
                               isOwner={event.creatorId === account?.id}
                               language={language}
                               members={boardMembers}
                               onEdit={() => openEditEvent(event)}
                               onEditOccurrence={() => openEditEvent(event, true)}
                               onDelete={() => void deleteEvent(event)}
-                              onDeleteOccurrence={() => void deleteOneOccurrence(event)}
+                              onDeleteOccurrence={(fromThisDay) => void deleteOccurrence(event, fromThisDay)}
                               onAssign={(assignedUserId) => void assignEventOccurrence(event, assignedUserId)}
                               onShare={() => setSharedEvent(event)}
                             />
@@ -799,7 +939,10 @@ function App() {
               ))}
             </tbody>
           </table>
-        </section>
+          {!printing && (preferences.butterflies || preferences.squirrel) &&
+            <BoardAnimal key={`${preferences.butterflies}-${preferences.squirrel}`}
+              butterflies={preferences.butterflies} squirrels={preferences.squirrel} />}
+        </StickerBoard>
         {account?.admin && <AdminPanel language={language} t={t} currentUserId={account.id} onBoardCreated={(board) => {
           setBoards((current) => [...current, board])
           selectBoard(board.id)
@@ -808,7 +951,18 @@ function App() {
         }} />}
           </>
         ) : (
-          <MembersPanel members={boardMembers} loading={membersLoading} t={t} />
+          activePage === 'members' ? <MembersPanel members={boardMembers} loading={membersLoading} t={t} /> :
+          <section className="display-settings">
+            <h1>{displayTitle}</h1>
+            {([
+              ['butterflies', language === 'he' ? 'פרפרים שעפים ונחים על אירועים' : 'Butterflies that land on events'],
+              ['squirrel', language === 'he' ? 'סנאים שקופצים ואוספים אגוזים בין האירועים' : 'Squirrels hopping and gathering nuts between events'],
+              ['events', language === 'he' ? 'הנפשות ביצירה, בעריכה ובמחיקה של אירועים' : 'Animate event creation, edits and deletion'],
+              ['hideStickers', language === 'he' ? 'הסתרת מדבקות מהלוח ומהדפסה' : 'Hide stickers in the board and printout'],
+            ] as const).map(([name, label]) => <label key={name}>
+              <input type="checkbox" checked={preferences[name]} onChange={() => toggle(name)} />{label}
+            </label>)}
+          </section>
         )}
       </main>
 
@@ -819,20 +973,22 @@ function App() {
             {!editingOccurrenceDate && <label className="form-field">
               <span>{t.itemType}</span>
               <select
-                value={draft.recurrence === 'none' ? 'event' : 'duty'}
+                value={draft.duty ? 'duty' : 'event'}
                 onChange={(event) => setDraft((current) => ({
                   ...current,
+                  duty: event.target.value === 'duty',
                   recurrence: event.target.value === 'duty' ? 'daily' : 'none',
+                  endDate: '',
                   selectedDays: event.target.value === 'duty' ? [0, 1, 2, 3, 4, 5] : [fromDateKey(current.date).getDay()],
                   templateId: '',
                   assignedUserId: event.target.value === 'duty' ? current.assignedUserId : null,
                 }))}
               >
-                <option value="event">{t.oneTimeEvent}</option>
-                <option value="duty">{t.recurringDuty}</option>
+                <option value="event">{t.eventType}</option>
+                <option value="duty">{t.dutyType}</option>
               </select>
             </label>}
-            {draft.recurrence !== 'none' && (
+            {draft.duty && (
               <>
                 {!editingEventId && (
                   <label className="form-field">
@@ -847,20 +1003,6 @@ function App() {
                     </select>
                   </label>
                 )}
-                {!editingOccurrenceDate && <label className="form-field">
-                  <span>{t.dutyFrequency}</span>
-                  <select
-                    value={draft.recurrence}
-                    onChange={(event) => setDraft((current) => ({ ...current,
-                      recurrence: event.target.value as 'daily' | 'weekly',
-                      selectedDays: event.target.value === 'daily' ? [0, 1, 2, 3, 4, 5]
-                        : [fromDateKey(current.date).getDay()],
-                    }))}
-                  >
-                    <option value="daily">{t.daily}</option>
-                    <option value="weekly">{t.weekly}</option>
-                  </select>
-                </label>}
                 <label className="form-field">
                   <span>{t.responsiblePerson}</span>
                   <select
@@ -875,6 +1017,31 @@ function App() {
                 </label>
               </>
             )}
+            {!editingOccurrenceDate && (
+              <fieldset className="form-field event-participants-field">
+                <legend>{t.eventParticipants}</legend>
+                <div className="event-participant-options">
+                  {boardMembers.map((member) => (
+                    <label className="event-participant-option" key={member.id}>
+                      <input
+                        type="checkbox"
+                        checked={draft.participantIds.includes(member.id)}
+                        onChange={() => {
+                          setDraft((current) => ({
+                            ...current,
+                            participantIds: current.participantIds.includes(member.id)
+                              ? current.participantIds.filter((id) => id !== member.id)
+                              : [...current.participantIds, member.id],
+                          }))
+                          setFormError('')
+                        }}
+                      />
+                      <span>{member.displayName}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
             <label className="form-field">
               <span>{t.description}</span>
               <textarea ref={descriptionInput} value={draft.title} onChange={(event) => {
@@ -882,13 +1049,51 @@ function App() {
                 setFormError('')
               }} maxLength={180} required />
             </label>
-            <label className="form-field">
-              <span>{t.date}</span>
-              <input type="date" value={draft.date} onChange={(event) => setDraft((current) => ({
-                ...current, date: event.target.value,
-                selectedDays: editingOccurrenceDate ? current.selectedDays : [fromDateKey(event.target.value).getDay()],
-              }))} required disabled={!!editingOccurrenceDate} />
-            </label>
+            {!editingOccurrenceDate && (
+              <>
+                <label className="repeat-switch">
+                  <input type="checkbox" role="switch" checked={draft.recurrence !== 'none'}
+                    onChange={(event) => updateDraft('recurrence', event.target.checked ? 'weekly' : 'none')} />
+                  {t.repeatEvent}
+                </label>
+                {draft.recurrence !== 'none' && (
+                  <label className="form-field">
+                    <span>{t.dutyFrequency}</span>
+                    <select value={draft.recurrence}
+                      onChange={(event) => setDraft((current) => ({
+                        ...current,
+                        recurrence: event.target.value as 'daily' | 'weekly' | 'range',
+                        endDate: event.target.value === 'range' ? current.endDate || current.date
+                          : current.recurrence === 'range' ? '' : current.endDate,
+                        selectedDays: event.target.value === 'daily' ? [0, 1, 2, 3, 4, 5] : current.selectedDays,
+                      }))}>
+                      {draft.duty && <option value="daily">{t.daily}</option>}
+                      <option value="weekly">{t.weeklyEvent}</option>
+                      <option value="range">{t.dateRange}</option>
+                    </select>
+                  </label>
+                )}
+              </>
+            )}
+            {showDateField && (
+              <CalendarDateField
+                label={!editingOccurrenceDate && (draft.recurrence === 'range' || (!draft.duty && draft.recurrence === 'weekly')) ? t.startDate : t.date}
+                value={draft.recurrence === 'none' ? dayDates[draft.selectedDays[0]] ?? draft.date : draft.date}
+                system={calendarSystem} language={language} disabled={!!editingOccurrenceDate}
+                onChange={(date) => {
+                  setDraft((current) => ({
+                    ...current, date,
+                    endDate: current.endDate && current.endDate < date ? date : current.endDate,
+                    selectedDays: current.recurrence === 'none' ? [fromDateKey(date).getDay()] : current.selectedDays,
+                  }))
+                  setFormError('')
+                }}
+              />
+            )}
+            {!editingOccurrenceDate && draft.recurrence !== 'none' && (draft.recurrence === 'range' || draft.endDate) && (
+              <CalendarDateField label={t.endDate} value={draft.endDate} min={draft.date}
+                system={calendarSystem} language={language} onChange={(date) => updateDraft('endDate', date)} />
+            )}
             {!editingOccurrenceDate && <fieldset className="weekday-picker">
               <legend>{t.chooseDays}</legend>
               {t.days.map((dayName, index) => <label key={index}>
@@ -897,7 +1102,15 @@ function App() {
                   onChange={(event) => setDraft((current) => ({ ...current,
                     selectedDays: event.target.checked ? [...current.selectedDays, index].sort()
                       : current.selectedDays.filter((day) => day !== index),
-                  }))} />{dayName}
+                  }))} />
+                <span>{dayName}</span>
+                {draft.selectedDays.includes(index) && draft.date && (
+                  dayDates[index] ? (
+                    <time dateTime={dayDates[index]}>
+                      <bdi>{formatCalendarDate(fromDateKey(dayDates[index]), calendarSystem, language)}</bdi>
+                    </time>
+                  ) : <span className="outside-range">{t.outsideRange}</span>
+                )}
               </label>)}
             </fieldset>}
             <div className="time-fields">
@@ -921,7 +1134,7 @@ function App() {
             </label>
             {formError && <p className="form-error" role="alert">{formError}</p>}
             <div className="dialog-actions">
-              {draft.recurrence !== 'none' && !editingEventId && !draft.templateId && <button className="secondary-button" type="submit" data-save-to-list="true" disabled={savingEvent}>{t.addDutyToList}</button>}
+              {draft.duty && (draft.recurrence === 'daily' || draft.recurrence === 'weekly') && !editingEventId && !draft.templateId && <button className="secondary-button" type="submit" data-save-to-list="true" disabled={savingEvent}>{t.addDutyToList}</button>}
               <button className="primary-button" type="submit" disabled={savingEvent}>{savingEvent ? t.loading : t.save}</button>
               <button className="secondary-button" type="button" onClick={closeEventModal}>{t.cancel}</button>
             </div>
@@ -1129,8 +1342,96 @@ function ChangePinScreen({
   )
 }
 
+function CalendarDateField({ label, value, min, system, language, disabled, onChange }: {
+  label: string
+  value: string
+  min?: string
+  system: CalendarSystem
+  language: Language
+  disabled?: boolean
+  onChange: (date: string) => void
+}) {
+  const t = copy[language]
+  const trigger = useRef<HTMLButtonElement>(null)
+  const [view, setView] = useState<Date | null>(null)
+  const month = view && calendarMonth(view, system, language)
+  const rtl = system === 'hebrew'
+  const displayDate = formatCalendarDate(fromDateKey(value), system, language, true)
+
+  function close() {
+    setView(null)
+    trigger.current?.focus()
+  }
+
+  return (
+    <div className="form-field"
+      onPointerDown={(event) => {
+        if (event.target instanceof HTMLButtonElement) event.target.focus({ preventScroll: true })
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setView(null)
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && month) {
+          event.stopPropagation()
+          close()
+        }
+      }}
+    >
+      <span>{label}</span>
+      <button ref={trigger} type="button" className="secondary-button date-trigger"
+        aria-label={`${label} ${displayDate}`} aria-expanded={!!month} disabled={disabled}
+        onClick={() => setView(month ? null : fromDateKey(value))}
+      >
+        <bdi>{displayDate}</bdi><span aria-hidden="true">▦</span>
+      </button>
+      {month && (
+        <div className="month-picker" dir={rtl ? 'rtl' : 'ltr'} role="group" aria-label={label}>
+          <div className="month-heading">
+            <button type="button" className="icon-button" aria-label={t.previousMonth}
+              disabled={!!min && toDateKey(month.previous) < min}
+              onClick={() => setView(month.previous)}>{rtl ? '›' : '‹'}</button>
+            <strong aria-live="polite">{month.title}</strong>
+            <button type="button" className="icon-button" aria-label={t.nextMonth}
+              onClick={() => setView(month.next)}>{rtl ? '‹' : '›'}</button>
+          </div>
+          <div className="month-days">
+            {t.days.map((day) => <span key={day}>{language === 'he' ? day.replace('יום ', '') : day.slice(0, 3)}</span>)}
+            {month.days.map(({ date, label: day }, index) => {
+              const key = toDateKey(date)
+              return (
+                <button type="button" key={key} disabled={!!min && key < min}
+                  aria-label={formatCalendarDate(date, system, language, true)}
+                  aria-pressed={key === value}
+                  style={index === 0 ? { gridColumnStart: date.getDay() + 1 } : undefined}
+                  onClick={() => { onChange(key); close() }}
+                >{day}</button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function cardId(event: CalendarEvent) {
+  return `event-${event.boardId}-${event.id}-${event.date}`
+}
+
+async function animateCard(event: CalendarEvent, motion: 'hang' | 'eat' | 'rainbow') {
+  const card = document.getElementById(cardId(event))
+  if (!card || card.closest('[data-event-motion="false"]') || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  card.dataset.motion = motion
+  const animations = card.getAnimations({ subtree: true }).filter(animation =>
+    animation instanceof CSSAnimation && animation.animationName.startsWith('board-'))
+  await Promise.allSettled(animations.map(animation => animation.finished))
+  if (card.dataset.motion === motion) delete card.dataset.motion
+}
+
 function EventCard({
   event,
+  isSearchMatch,
   isOwner,
   language,
   members,
@@ -1142,43 +1443,119 @@ function EventCard({
   onShare,
 }: {
   event: CalendarEvent
+  isSearchMatch: boolean
   isOwner: boolean
   language: Language
   members: BoardMember[]
   onEdit: () => void
   onEditOccurrence: () => void
   onDelete: () => void
-  onDeleteOccurrence: () => void
+  onDeleteOccurrence: (fromThisDay: boolean) => void
   onAssign: (assignedUserId: string | null) => void
   onShare: () => void
 }) {
   const t = copy[language]
+  const menuRef = useRef<HTMLDivElement>(null)
+  const touchTimer = useRef<number>(undefined)
+  const assigneeName = members.find((member) => member.id === event.assignedUserId)?.displayName ?? event.assignedUserName
+
+  function openMenu(x: number, y: number) {
+    const menu = menuRef.current
+    if (!menu) return
+    menu.showPopover()
+    const { width, height } = menu.getBoundingClientRect()
+    const left = language === 'he' ? x - width : x
+    menu.style.left = `${Math.max(8, Math.min(left, window.innerWidth - width - 8))}px`
+    menu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - height - 8))}px`
+    menu.querySelector<HTMLElement>('select, button')?.focus({ preventScroll: true })
+  }
+
+  function cancelTouch() {
+    window.clearTimeout(touchTimer.current)
+  }
+
+  useEffect(() => () => window.clearTimeout(touchTimer.current), [])
+
   return (
-    <article className={`event-card${event.color ? ' has-event-color' : ''}`} style={event.color ? { '--event-color': event.color } as CSSProperties : undefined}>
+    <article
+      id={cardId(event)}
+      className={`event-card${event.duty ? ' is-duty' : ''}${event.color ? ' has-event-color' : ''}${isSearchMatch ? ' search-match' : ''}${event.conflict ? ' has-conflict' : ''}`}
+      style={event.color ? { '--event-color': event.color } as CSSProperties : undefined}
+      tabIndex={0}
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = 'move'
+        e.dataTransfer.setData('text/event-id', event.id)
+        e.dataTransfer.setData('text/plain', event.id)
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        cancelTouch()
+        if (menuRef.current?.contains(e.target as Node)) return
+        e.currentTarget.focus({ preventScroll: true })
+        openMenu(e.clientX, e.clientY)
+      }}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget || !(e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) return
+        e.preventDefault()
+        const rect = e.currentTarget.getBoundingClientRect()
+        openMenu(language === 'he' ? rect.right : rect.left, rect.top)
+      }}
+      onPointerDown={(e) => {
+        if (e.pointerType !== 'touch' || menuRef.current?.contains(e.target as Node)) return
+        const { clientX, clientY } = e
+        touchTimer.current = window.setTimeout(() => openMenu(clientX, clientY), 500)
+      }}
+      onPointerMove={cancelTouch}
+      onPointerCancel={cancelTouch}
+      onPointerUp={cancelTouch}
+    >
+      <span className="event-actor" aria-hidden="true" />
       <div className="event-meta"><span className="event-creator" style={getPersonColor(event.creatorId, event.creatorName)}>{event.creatorName}</span><span className="event-time">{displayTime(event.startTime)}–{displayTime(event.endTime)}</span></div>
-      {event.recurrence && (
+      {(event.duty || event.recurrence) && (
         <span className="duty-badge">
-          {event.recurrence === 'daily' ? t.dailyDuty : t.weeklyDuty}
+          {!event.recurrence ? t.dutyType : event.recurrence === 'range' ? t.dateRange : !event.duty ? t.weeklyEvent
+            : event.recurrence === 'daily' ? t.dailyDuty : t.weeklyDuty}
         </span>
       )}
-      {event.recurrence && (
-        <label
-          className="event-assignee"
-          style={event.assignedUserId
-            ? getPersonColor(
-                event.assignedUserId,
-                members.find((member) => member.id === event.assignedUserId)?.displayName,
-              )
-            : undefined}
-        >
-          {event.assignedUserId && (
-            <span className="event-responsible-name print-only-assignee">
-              {members.find((member) => member.id === event.assignedUserId)?.displayName ?? event.assignedUserName}
+      {event.participants.length > 0 && (
+        <div className="event-participants-list" aria-label={t.eventParticipants}>
+          {event.participants.map((participant) => (
+            <span
+              className="event-participant-badge"
+              key={participant.id}
+              style={getPersonColor(participant.id, participant.displayName)}
+            >
+              {participant.displayName}
             </span>
-          )}
+          ))}
+        </div>
+      )}
+      {event.duty && event.assignedUserId && (
+        <span className="event-responsible-name" style={getPersonColor(event.assignedUserId)}>
+          {assigneeName}
+        </span>
+      )}
+      <p className="event-title">{event.title}</p>
+      {event.conflict && (
+        <p className="event-conflict">
+          <span aria-hidden="true">⚠ </span>{t.eventConflict} · <bdi>{event.conflict.userName}</bdi>
+        </p>
+      )}
+      <div ref={menuRef} popover="auto" className="event-actions" role="group" aria-label={event.title}
+        onClick={(e) => {
+          e.stopPropagation()
+          if ((e.target as HTMLElement).closest('button')) e.currentTarget.hidePopover()
+        }}
+      >
+        {event.duty && <label className="event-assignee">
+          {t.responsiblePerson}
           <select
             value={event.assignedUserId ?? ''}
-            onChange={(change) => onAssign(change.target.value || null)}
+            onChange={(change) => {
+              menuRef.current?.hidePopover()
+              onAssign(change.target.value || null)
+            }}
             aria-label={`${t.responsiblePerson}: ${event.title}`}
           >
             <option value="">{t.unassigned}</option>
@@ -1186,15 +1563,15 @@ function EventCard({
               <option value={member.id} key={member.id}>{member.displayName}</option>
             ))}
           </select>
-        </label>
-      )}
-      <p className="event-title">{event.title}</p>
-      <div className="event-actions">
-        <button className="text-action share-action" type="button" onClick={onShare} aria-label={t.shareEvent} title={t.shareEvent}>✉ <span>{t.shareEvent}</span></button>
-        {event.recurrence && <button className="text-action" type="button" onClick={onEditOccurrence}>{t.editThisDay}</button>}
+        </label>}
+        <button className="text-action" type="button" onClick={onShare}>{t.shareEvent}</button>
         {isOwner && <>
+          {event.recurrence && <button className="text-action" type="button" onClick={onEditOccurrence}>{t.editThisDay}</button>}
           <button className="text-action" type="button" onClick={onEdit} aria-label={`${t.edit}: ${event.title}`}>{t.edit}</button>
-          {event.recurrence && <button className="text-action delete-action" type="button" onClick={onDeleteOccurrence}>{t.deleteOccurrence}</button>}
+          {event.recurrence && <>
+            <button className="text-action delete-action" type="button" onClick={() => onDeleteOccurrence(false)}>{t.deleteOccurrence}</button>
+            <button className="text-action delete-action" type="button" onClick={() => onDeleteOccurrence(true)}>{t.stopFromDay}</button>
+          </>}
           <button className="text-action delete-action" type="button" onClick={onDelete} aria-label={`${t.delete}: ${event.title}`}>{t.delete}</button>
         </>}
       </div>

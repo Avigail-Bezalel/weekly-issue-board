@@ -6,6 +6,7 @@ import com.avigail.weeklyboard.dto.OccurrenceAssignmentRequest;
 import com.avigail.weeklyboard.security.AccountPrincipal;
 import com.avigail.weeklyboard.service.CalendarEventService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -27,6 +28,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/boards/{boardId}/events")
 public class CalendarEventController {
     private final CalendarEventService events;
+
+    public record MoveOccurrenceRequest(@NotNull @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate targetDate) {}
 
     public CalendarEventController(CalendarEventService events) {
         this.events = events;
@@ -78,9 +81,10 @@ public class CalendarEventController {
         @PathVariable UUID boardId,
         @PathVariable UUID eventId,
         @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+        @RequestParam(defaultValue = "false") boolean fromThisDay,
         Authentication authentication
     ) {
-        events.deleteOccurrence(principal(authentication).getId(), boardId, eventId, date);
+        events.deleteOccurrence(principal(authentication).getId(), boardId, eventId, date, fromThisDay);
     }
 
     @PutMapping("/{eventId}/occurrences/{date}/assignee")
@@ -105,6 +109,17 @@ public class CalendarEventController {
         Authentication authentication
     ) {
         return events.updateOccurrence(principal(authentication).getId(), boardId, eventId, date, request);
+    }
+
+    @PutMapping("/{eventId}/occurrences/{date}/move")
+    public EventResponse moveOccurrence(
+        @PathVariable UUID boardId,
+        @PathVariable UUID eventId,
+        @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+        @Valid @RequestBody MoveOccurrenceRequest request,
+        Authentication authentication
+    ) {
+        return events.moveOccurrence(principal(authentication).getId(), boardId, eventId, date, request.targetDate());
     }
 
     private AccountPrincipal principal(Authentication authentication) {

@@ -102,6 +102,7 @@ public class AccountService {
                 }
             }
         }
+        removeParticipantAssignmentsWithoutBoardAccess(userId);
         return getManagedAccount(userId);
     }
 
@@ -145,6 +146,9 @@ public class AccountService {
             throw new IllegalArgumentException("You cannot disable the last enabled administrator.");
         }
         user.setEnabled(enabled);
+        if (!enabled) {
+            removeParticipantAssignments(userId);
+        }
         return getManagedAccount(userId);
     }
 
@@ -172,10 +176,25 @@ public class AccountService {
         events.findAllByDefaultAssignee_Id(userId).forEach(event -> event.setDefaultAssignee(null));
         dutyTemplates.findAllByDefaultAssignee_Id(userId)
             .forEach(template -> template.setDefaultAssignee(null));
+        removeParticipantAssignments(userId);
         memberships.deleteAllByUser_Id(userId);
         events.deleteAll(createdEvents);
         users.flush();
         users.delete(user);
+    }
+
+    private void removeParticipantAssignments(UUID userId) {
+        events.findAllByParticipantId(userId).forEach(event -> event.setParticipantIds(
+            event.getParticipantIds().stream().filter(participantId -> !participantId.equals(userId)).toList()
+        ));
+    }
+
+    private void removeParticipantAssignmentsWithoutBoardAccess(UUID userId) {
+        events.findAllByParticipantId(userId).stream()
+            .filter(event -> !memberships.existsByUser_IdAndBoard_Id(userId, event.getBoard().getId()))
+            .forEach(event -> event.setParticipantIds(
+                event.getParticipantIds().stream().filter(participantId -> !participantId.equals(userId)).toList()
+            ));
     }
 
     @Transactional

@@ -1,4 +1,4 @@
-import type { BoardId, CalendarEvent } from './storage'
+import type { BoardId, CalendarEvent, EventWrite } from './storage'
 
 export interface Board {
   id: BoardId
@@ -101,7 +101,20 @@ function jsonBody(value: unknown): string {
   return JSON.stringify(value)
 }
 
+export interface ChatTurn { role: 'user' | 'assistant'; content: string }
+export interface ChatDraft {
+  title: string
+  date: string
+  startTime: string
+  endTime: string
+  weekly: boolean
+}
+
 export const api = {
+  chat: (board: string, today: string, turns: ChatTurn[], previous: ChatDraft | null) =>
+    requestJson<{ text: string; draft: ChatDraft | null }>(`/api/boards/${encodeURIComponent(board)}/chat`, {
+      method: 'POST', body: jsonBody({ today, turns, previous }),
+    }),
   me: () => requestJson<Account>('/api/auth/me'),
 
   login: async (username: string, pin: string) => {
@@ -128,6 +141,14 @@ export const api = {
     }),
 
   boards: () => requestJson<Board[]>('/api/boards'),
+  stickers: (board: string, week: string, signal: AbortSignal) =>
+    requestJson<Sticker[]>(`/api/boards/${board}/stickers/${week}`, { signal }),
+  placeSticker: (board: string, week: string, placement: Omit<Sticker, 'id'>) =>
+    requestJson<Sticker>(`/api/boards/${board}/stickers/${week}`, { method: 'POST', body: JSON.stringify(placement) }),
+  moveSticker: (board: string, week: string, id: string, x: number, y: number) =>
+    requestJson<Sticker>(`/api/boards/${board}/stickers/${week}/${id}`, { method: 'PATCH', body: JSON.stringify({ x, y }) }),
+  deleteSticker: (board: string, week: string, id: string) =>
+    requestVoid(`/api/boards/${board}/stickers/${week}/${id}`, { method: 'DELETE' }),
 
   boardMembers: (boardId: BoardId) =>
     requestJson<BoardMember[]>(`/api/boards/${encodeURIComponent(boardId)}/members`),
@@ -153,7 +174,7 @@ export const api = {
       { signal },
     ),
 
-  createEvent: (boardId: BoardId, event: Omit<CalendarEvent, 'id' | 'boardId' | 'seriesStartDate' | 'seriesAssigneeId' | 'assignedUserName' | 'creatorId' | 'creatorName'>) =>
+  createEvent: (boardId: BoardId, event: EventWrite) =>
     requestJson<CalendarEvent>(`/api/boards/${encodeURIComponent(boardId)}/events`, {
       method: 'POST',
       body: jsonBody({
@@ -163,13 +184,16 @@ export const api = {
         endTime: event.endTime,
         period: event.period,
         recurrence: event.recurrence,
+        duty: event.duty,
+        endDate: event.endDate,
         weekdays: event.weekdays,
         assignedUserId: event.assignedUserId,
         color: event.color,
+        participantIds: event.participantIds,
       }),
     }),
 
-  updateEvent: (event: CalendarEvent) =>
+  updateEvent: (event: EventWrite & Pick<CalendarEvent, 'id' | 'boardId'>) =>
     requestJson<CalendarEvent>(
       `/api/boards/${encodeURIComponent(event.boardId)}/events/${encodeURIComponent(event.id)}`,
       {
@@ -181,9 +205,12 @@ export const api = {
           endTime: event.endTime,
           period: event.period,
           recurrence: event.recurrence,
+          duty: event.duty,
+          endDate: event.endDate,
           weekdays: event.weekdays,
-          assignedUserId: event.seriesAssigneeId,
+          assignedUserId: event.assignedUserId,
           color: event.color,
+          participantIds: event.participantIds,
         }),
       },
     ),
@@ -202,7 +229,7 @@ export const api = {
       },
     ),
 
-  updateEventOccurrence: (event: CalendarEvent) => requestJson<CalendarEvent>(
+  updateEventOccurrence: (event: EventWrite & Pick<CalendarEvent, 'id' | 'boardId'>) => requestJson<CalendarEvent>(
     `/api/boards/${encodeURIComponent(event.boardId)}/events/${encodeURIComponent(event.id)}/occurrences/${encodeURIComponent(event.date)}`,
     { method: 'PUT', body: jsonBody({
       title: event.title, date: event.date, startTime: event.startTime, endTime: event.endTime,
@@ -211,14 +238,19 @@ export const api = {
     }) },
   ),
 
+  moveEventOccurrence: (event: CalendarEvent, targetDate: string) => requestJson<CalendarEvent>(
+    `/api/boards/${encodeURIComponent(event.boardId)}/events/${encodeURIComponent(event.id)}/occurrences/${encodeURIComponent(event.date)}/move`,
+    { method: 'PUT', body: jsonBody({ targetDate }) },
+  ),
+
   deleteEvent: (event: CalendarEvent) =>
     requestVoid(
       `/api/boards/${encodeURIComponent(event.boardId)}/events/${encodeURIComponent(event.id)}`,
       { method: 'DELETE' },
     ),
 
-  deleteEventOccurrence: (event: CalendarEvent) => requestVoid(
-    `/api/boards/${encodeURIComponent(event.boardId)}/events/${encodeURIComponent(event.id)}/occurrences/${encodeURIComponent(event.date)}`,
+  deleteEventOccurrence: (event: CalendarEvent, fromThisDay: boolean) => requestVoid(
+    `/api/boards/${encodeURIComponent(event.boardId)}/events/${encodeURIComponent(event.id)}/occurrences/${encodeURIComponent(event.date)}?fromThisDay=${fromThisDay}`,
     { method: 'DELETE' },
   ),
 
@@ -269,4 +301,10 @@ export const api = {
 
   deleteUser: (userId: string) =>
     requestVoid(`/api/admin/users/${encodeURIComponent(userId)}`, { method: 'DELETE' }),
+}
+export interface Sticker {
+  id: string
+  symbol: 'smile' | 'heart' | 'like' | 'star' | 'flower' | 'sun'
+  x: number
+  y: number
 }

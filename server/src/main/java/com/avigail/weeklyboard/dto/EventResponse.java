@@ -24,7 +24,13 @@ public record EventResponse(
     String assignedUserName,
     UUID seriesAssigneeId,
     LocalDate seriesStartDate,
+    LocalDate endDate,
+    boolean duty,
+    List<EventParticipantResponse> participants,
+    Conflict conflict,
     Instant createdAt,
     Instant updatedAt
 ) {
+    public record Conflict(LocalDate date, String userName, String title) {
+    }
 }

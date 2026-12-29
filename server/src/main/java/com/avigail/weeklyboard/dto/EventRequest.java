@@ -16,9 +16,12 @@ public record EventRequest(
     @NotNull LocalTime startTime,
     @NotNull LocalTime endTime,
     @Pattern(regexp = "^(?i:MORNING|LUNCH|EVENING)$") String period,
-    @Pattern(regexp = "^(?i:DAILY|WEEKLY)$") String recurrence,
+    @Pattern(regexp = "^(?i:DAILY|WEEKLY|RANGE)$") String recurrence,
+    LocalDate endDate,
+    Boolean duty,
     UUID assignedUserId,
     @Pattern(regexp = "^#[0-9a-fA-F]{6}$") String color,
-    List<DayOfWeek> weekdays
+    List<DayOfWeek> weekdays,
+    @Size(max = 50) List<@NotNull UUID> participantIds
 ) {
 }

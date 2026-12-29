@@ -124,7 +124,7 @@ public class WeeklyBoardPdfService {
         }
 
         private int eventHeight(EventResponse event) {
-            return 58 + titleLines(event.title()).size() * 30;
+            return 58 + titleLines(event.title()).size() * 30 + participantLines(event).size() * 20;
         }
 
         private void event(EventResponse event) {
@@ -148,11 +148,28 @@ public class WeeklyBoardPdfService {
             graphics.setColor(new Color(105, 114, 132));
             draw(byline, META_FONT, MARGIN + 18, y);
             y += 27;
+            for (TextLayout line : participantLines(event)) {
+                draw(line, MARGIN + 18, y);
+                y += 20;
+            }
         }
 
         private List<TextLayout> titleLines(String text) {
+            return wrappedLines(text, EVENT_FONT);
+        }
+
+        private List<TextLayout> participantLines(EventResponse event) {
+            if (event.participants().isEmpty()) {
+                return List.of();
+            }
+            String names = String.join(", ",
+                event.participants().stream().map(participant -> participant.displayName()).toList());
+            return wrappedLines((hebrew ? "משתתפים: " : "Participants: ") + names, META_FONT);
+        }
+
+        private List<TextLayout> wrappedLines(String text, Font font) {
             AttributedString attributed = new AttributedString(text.isBlank() ? " " : text);
-            attributed.addAttribute(TextAttribute.FONT, EVENT_FONT);
+            attributed.addAttribute(TextAttribute.FONT, font);
             var iterator = attributed.getIterator();
             LineBreakMeasurer measurer = new LineBreakMeasurer(iterator, graphics.getFontRenderContext());
             List<TextLayout> lines = new ArrayList<>();

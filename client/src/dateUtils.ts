@@ -54,6 +54,46 @@ function hebrewDayNumber(value: number): string {
   return letters.length === 1 ? `${letters}׳` : `${letters.slice(0, -1)}״${letters.slice(-1)}`
 }
 
+const hebrewDate = new Intl.DateTimeFormat('he-IL-u-ca-hebrew', {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+})
+
+function hebrewParts(date: Date) {
+  const parts = hebrewDate.formatToParts(date)
+  const day = parts.find((part) => part.type === 'day')
+  const month = parts.find((part) => part.type === 'month')
+  const year = parts.find((part) => part.type === 'year')
+  if (!day || !month || !year) throw new Error('The browser could not format the Hebrew calendar date.')
+  return { day: Number(day.value), month: month.value, year: year.value }
+}
+
+export function calendarMonth(date: Date, system: CalendarSystem, language: Language) {
+  const dayNumber = (day: Date) => system === 'hebrew' ? hebrewParts(day).day : day.getDate()
+  const first = addDays(date, 1 - dayNumber(date))
+  const days = [first]
+  let next = addDays(first, 1)
+  while (dayNumber(next) !== 1) {
+    days.push(next)
+    next = addDays(next, 1)
+  }
+  const title = new Intl.DateTimeFormat(language === 'he' ? 'he-IL' : 'en-US', {
+    calendar: system === 'hebrew' ? 'hebrew' : 'gregory',
+    month: 'long',
+    year: 'numeric',
+  }).format(first)
+  return {
+    title,
+    previous: addDays(first, -1),
+    next,
+    days: days.map((day, index) => ({
+      date: day,
+      label: system === 'hebrew' ? hebrewDayNumber(index + 1) : String(index + 1),
+    })),
+  }
+}
+
 export function formatCalendarDate(
   date: Date,
   system: CalendarSystem,
@@ -61,18 +101,8 @@ export function formatCalendarDate(
   includeYear = false,
 ): string {
   if (system === 'hebrew') {
-    const parts = new Intl.DateTimeFormat('he-IL-u-ca-hebrew', {
-      day: 'numeric',
-      month: 'long',
-    }).formatToParts(date)
-    const dayPart = parts.find((part) => part.type === 'day')
-    const monthPart = parts.find((part) => part.type === 'month')
-
-    if (!dayPart || !monthPart) {
-      throw new Error('The browser could not format the Hebrew calendar date.')
-    }
-
-    return `${hebrewDayNumber(Number(dayPart.value))} ב${monthPart.value}`
+    const { day, month, year } = hebrewParts(date)
+    return `${hebrewDayNumber(day)} ב${month}${includeYear ? ` ${year}` : ''}`
   }
 
   const locale = language === 'he' ? 'he-IL-u-ca-gregory' : 'en-US-u-ca-gregory'

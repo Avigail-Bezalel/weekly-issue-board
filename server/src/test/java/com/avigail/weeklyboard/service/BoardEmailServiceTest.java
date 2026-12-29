@@ -90,7 +90,7 @@ class BoardEmailServiceTest {
         List<EventResponse> week = IntStream.range(0, 70).mapToObj(index -> new EventResponse(
             UUID.randomUUID(), boardId, "אירוע משפחתי מספר " + index, start,
             LocalTime.of(9, 0), LocalTime.of(10, 0), "morning", null, List.of(), null,
-            UUID.randomUUID(), "אמא", null, null, null, start, null, null
+            UUID.randomUUID(), "אמא", null, null, null, start, null, false, List.of(), null, null, null
         )).toList();
 
         try (var document = Loader.loadPDF(pdf.render("לוח משפחתי", start, week, true))) {

@@ -5,5 +5,7 @@ node_modules/
 server/weekly-board-data*
 weekly-board-data*
 .env
+token.env
+docker-compose.override.yml
 .env.*
 !.env.example

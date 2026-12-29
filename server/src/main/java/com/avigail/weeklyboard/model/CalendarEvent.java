@@ -1,18 +1,23 @@
 package com.avigail.weeklyboard.model;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Entity;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.DayOfWeek;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
@@ -25,7 +30,7 @@ public class CalendarEvent {
     }
 
     public enum Recurrence {
-        DAILY, WEEKLY
+        DAILY, WEEKLY, RANGE
     }
 
     @Id
@@ -60,6 +65,9 @@ public class CalendarEvent {
     @Column(length = 10)
     private Recurrence recurrence;
 
+    private LocalDate endDate;
+    private Boolean duty;
+
     @Column(length = 7)
     private String color;
 
@@ -67,6 +75,12 @@ public class CalendarEvent {
 
     @Column(length = 80)
     private String weekdays;
+
+    @ElementCollection
+    @CollectionTable(name = "calendar_event_participants", joinColumns = @JoinColumn(name = "event_id"))
+    @OrderColumn(name = "participant_order")
+    @Column(name = "user_id", nullable = false)
+    private List<UUID> participantIds = new ArrayList<>();
 
     @Column(nullable = false)
     private Instant createdAt;
@@ -114,6 +128,18 @@ public class CalendarEvent {
     public LocalTime getEndTime() { return endTime; }
     public Period getPeriod() { return period; }
     public Recurrence getRecurrence() { return recurrence; }
+    public LocalDate getEndDate() { return endDate; }
+    public void stopBefore(LocalDate date) {
+        endDate = date.minusDays(1);
+        updatedAt = Instant.now();
+    }
+    public boolean isDuty() {
+        return duty != null ? duty : recurrence == Recurrence.DAILY || recurrence == Recurrence.WEEKLY;
+    }
+    public void setSchedule(LocalDate endDate, Boolean duty) {
+        this.endDate = endDate;
+        this.duty = duty;
+    }
     public String getColor() { return color; }
     public boolean isSkipFriday() { return Boolean.TRUE.equals(skipFriday); }
     public void setSkipFriday(boolean skipFriday) { this.skipFriday = skipFriday; }
@@ -124,6 +150,13 @@ public class CalendarEvent {
     public void setWeekdays(List<DayOfWeek> weekdays) {
         this.weekdays = weekdays == null || weekdays.isEmpty() ? null
             : weekdays.stream().distinct().map(DayOfWeek::name).collect(java.util.stream.Collectors.joining(","));
+    }
+    public List<UUID> getParticipantIds() { return List.copyOf(participantIds); }
+    public void setParticipantIds(List<UUID> participantIds) {
+        this.participantIds.clear();
+        if (participantIds != null) {
+            this.participantIds.addAll(participantIds.stream().distinct().toList());
+        }
     }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

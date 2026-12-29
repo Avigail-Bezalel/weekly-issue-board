@@ -1,6 +1,8 @@
 package com.avigail.weeklyboard.web;
 
 import static org.hamcrest.Matchers.hasSize;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -12,6 +14,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.avigail.weeklyboard.model.AppUser;
 import com.avigail.weeklyboard.model.Board;
+import com.avigail.weeklyboard.model.BoardMembership;
 import com.avigail.weeklyboard.model.CalendarEvent;
 import com.avigail.weeklyboard.model.DutyOccurrenceAssignment;
 import com.avigail.weeklyboard.repository.AppUserRepository;
@@ -138,6 +141,26 @@ class AuthenticationFlowTest {
             userSession, userCsrf, boardId(userSession), "Weekly duty", "2026-12-23", "weekly"
         );
         String boardId = boardId(userSession);
+        String occurrencePath = "/api/boards/{boardId}/events/{eventId}/occurrences/{date}";
+        String occurrenceEdit = """
+            {"title":"Edited duty","date":"2026-12-30","startTime":"09:00","endTime":"10:00","period":"morning"}
+            """;
+        mockMvc.perform(put(occurrencePath, boardId, weeklyDutyId, "2026-12-30")
+                .session(adminSession)
+                .cookie(adminCsrf.cookie())
+                .header("X-XSRF-TOKEN", adminCsrf.token())
+                .contentType("application/json")
+                .content(occurrenceEdit))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.message").value("You can only change events that you created."));
+        mockMvc.perform(put(occurrencePath, boardId, weeklyDutyId, "2026-12-30")
+                .session(userSession)
+                .cookie(userCsrf.cookie())
+                .header("X-XSRF-TOKEN", userCsrf.token())
+                .contentType("application/json")
+                .content(occurrenceEdit))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.title").value("Edited duty"));
         JsonNode members = objectMapper.readTree(mockMvc.perform(get("/api/boards/{boardId}/members", boardId)
                 .session(userSession))
             .andExpect(status().isOk())
@@ -150,6 +173,8 @@ class AuthenticationFlowTest {
         JsonNode yael = findMember(members, "יעל");
         String yaelId = yael.get("id").asText();
         org.junit.jupiter.api.Assertions.assertEquals("yael", yael.get("username").asText());
+        String ayalaId = findMember(members, "אילה").get("id").asText();
+        String yehuditId = findMember(members, "יהודית").get("id").asText();
 
         mockMvc.perform(put(
                     "/api/boards/{boardId}/events/{eventId}/occurrences/{date}/assignee",
@@ -184,19 +209,22 @@ class AuthenticationFlowTest {
                 .cookie(userCsrf.cookie())
                 .header("X-XSRF-TOKEN", userCsrf.token())
                 .contentType("application/json")
-                .content("""
-                    {
-                      "title": "One-time event",
-                      "date": "2026-12-24",
-                      "startTime": "11:00",
-                      "endTime": "12:00",
-                      "period": "lunch"
-                    }
-                    """))
-            .andExpect(status().isCreated());
+                .content(objectMapper.createObjectNode()
+                    .put("title", "One-time event")
+                    .put("date", "2026-12-24")
+                    .put("startTime", "11:00")
+                    .put("endTime", "12:00")
+                    .put("period", "lunch")
+                    .set("participantIds", objectMapper.createArrayNode().add(ayalaId).add(yehuditId))
+                    .toString()))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.participants", hasSize(2)))
+            .andExpect(jsonPath("$.participants[0].displayName").value("אילה"))
+            .andExpect(jsonPath("$.participants[1].displayName").value("יהודית"));
 
         JsonNode firstWeek = listEvents(userSession, boardId, "2026-12-21", "2026-12-27");
         org.junit.jupiter.api.Assertions.assertEquals(8, firstWeek.size());
+        org.junit.jupiter.api.Assertions.assertEquals(2, findEvent(firstWeek, "One-time event").get("participants").size());
         assertDutyDates(firstWeek, "Daily duty", List.of(
             "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24",
             "2026-12-25", "2026-12-27"
@@ -209,9 +237,186 @@ class AuthenticationFlowTest {
 
         JsonNode followingWeek = listEvents(userSession, boardId, "2026-12-28", "2027-01-03");
         org.junit.jupiter.api.Assertions.assertEquals(7, followingWeek.size());
-        assertDutyDates(followingWeek, "Weekly duty", List.of("2026-12-30"));
+        assertDutyDates(followingWeek, "Edited duty", List.of("2026-12-30"));
         assertDutyDates(followingWeek, "One-time event", List.of());
-        org.junit.jupiter.api.Assertions.assertTrue(findEvent(followingWeek, "Weekly duty").get("assignedUserName").isNull());
+        org.junit.jupiter.api.Assertions.assertTrue(findEvent(followingWeek, "Edited duty").get("assignedUserName").isNull());
+
+        var scheduledEvent = objectMapper.createObjectNode()
+            .put("title", "Range event")
+            .put("date", "2026-12-26")
+            .put("startTime", "09:00")
+            .put("endTime", "10:00")
+            .put("period", "morning")
+            .put("duty", false)
+            .put("recurrence", "range")
+            .put("endDate", "2026-12-29");
+        scheduledEvent.putArray("weekdays").add("SATURDAY").add("MONDAY").add("TUESDAY");
+        var createEvent = post("/api/boards/{boardId}/events", boardId)
+            .session(userSession)
+            .cookie(userCsrf.cookie())
+            .header("X-XSRF-TOKEN", userCsrf.token())
+            .contentType("application/json");
+        mockMvc.perform(createEvent.content(scheduledEvent.toString()))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.endDate").value("2026-12-29"));
+        mockMvc.perform(createEvent.content(scheduledEvent.put("endDate", "2026-12-25").toString()))
+            .andExpect(status().isBadRequest());
+        scheduledEvent.remove("endDate");
+        mockMvc.perform(createEvent.content(scheduledEvent.put("title", "Weekly event")
+            .put("recurrence", "weekly").toString()))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.duty").value(false));
+
+        scheduledEvent.put("duty", true).put("title", "Range duty")
+            .put("recurrence", "range").put("endDate", "2026-12-29").put("assignedUserId", yaelId);
+        mockMvc.perform(createEvent.content(scheduledEvent.toString()))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.duty").value(true));
+        scheduledEvent.remove(List.of("recurrence", "endDate", "weekdays"));
+        String singleDutyId = objectMapper.readTree(mockMvc.perform(
+                createEvent.content(scheduledEvent.put("title", "Single duty").toString()))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.duty").value(true))
+            .andReturn().getResponse().getContentAsString()).get("id").asText();
+        mockMvc.perform(put("/api/boards/{boardId}/events/{eventId}/occurrences/{date}/assignee",
+                boardId, singleDutyId, "2026-12-26")
+                .session(userSession)
+                .cookie(userCsrf.cookie())
+                .header("X-XSRF-TOKEN", userCsrf.token())
+                .contentType("application/json")
+                .content(objectMapper.createObjectNode().put("assignedUserId", ayalaId).toString()))
+            .andExpect(status().isOk());
+
+        firstWeek = listEvents(userSession, boardId, "2026-12-21", "2026-12-27");
+        followingWeek = listEvents(userSession, boardId, "2026-12-28", "2027-01-03");
+        assertDutyDates(firstWeek, "Range event", List.of("2026-12-26"));
+        assertDutyDates(followingWeek, "Range event", List.of("2026-12-28", "2026-12-29"));
+        assertDutyDates(followingWeek, "Range duty", List.of("2026-12-28", "2026-12-29"));
+        assertDutyDates(followingWeek, "Single duty", List.of());
+        org.junit.jupiter.api.Assertions.assertEquals(ayalaId, findEvent(firstWeek, "Single duty").get("assignedUserId").asText());
+        org.junit.jupiter.api.Assertions.assertEquals(yaelId, findEvent(followingWeek, "Range duty").get("assignedUserId").asText());
+        assertDutyDates(firstWeek, "Weekly event", List.of("2026-12-26"));
+        assertDutyDates(followingWeek, "Weekly event", List.of("2026-12-28", "2026-12-29", "2027-01-02"));
+
+        mockMvc.perform(delete("/api/boards/{boardId}/events/{eventId}/occurrences/{date}",
+                boardId, weeklyDutyId, "2026-12-30")
+                .param("fromThisDay", "true")
+                .session(userSession)
+                .cookie(userCsrf.cookie())
+                .header("X-XSRF-TOKEN", userCsrf.token()))
+            .andExpect(status().isNoContent());
+        firstWeek = listEvents(userSession, boardId, "2026-12-21", "2026-12-27");
+        assertDutyDates(firstWeek, "Weekly duty", List.of("2026-12-23"));
+        org.junit.jupiter.api.Assertions.assertEquals(yaelId, findEvent(firstWeek, "Weekly duty").get("assignedUserId").asText());
+        assertDutyDates(listEvents(userSession, boardId, "2026-12-28", "2027-01-03"), "Weekly duty", List.of());
+        assertDutyDates(listEvents(userSession, boardId, "2026-12-28", "2027-01-03"), "Edited duty", List.of());
+        assertDutyDates(listEvents(userSession, boardId, "2027-01-04", "2027-01-10"), "Weekly duty", List.of());
+
+        mockMvc.perform(delete("/api/boards/{boardId}/events/{eventId}/occurrences/{date}",
+                boardId, findEvent(firstWeek, "Range event").get("id").asText(), "2026-12-28")
+                .param("fromThisDay", "true")
+                .session(userSession)
+                .cookie(userCsrf.cookie())
+                .header("X-XSRF-TOKEN", userCsrf.token()))
+            .andExpect(status().isNoContent());
+        assertDutyDates(listEvents(userSession, boardId, "2026-12-21", "2026-12-27"), "Range event", List.of("2026-12-26"));
+        assertDutyDates(listEvents(userSession, boardId, "2026-12-28", "2027-01-03"), "Range event", List.of());
+    }
+
+    @Test
+    @Transactional
+    void overlappingEventsSaveAndAnEditClearsBothWarnings() throws Exception {
+        CsrfSession csrf = csrfSession();
+        MockHttpSession session = sessionFrom(login("owner", "1234", csrf));
+        String boardId = boards.findByKey("private").orElseThrow().getId().toString();
+        String date = "2027-03-01";
+        String path = "/api/boards/{boardId}/events";
+        var first = objectMapper.createObjectNode()
+            .put("title", "First").put("date", date).put("period", "morning")
+            .put("startTime", "09:00").put("endTime", "10:00");
+        var second = first.deepCopy().put("title", "Second").put("color", "#228844");
+        mockMvc.perform(post(path, boardId).session(session).cookie(csrf.cookie())
+                .header("X-XSRF-TOKEN", csrf.token()).contentType("application/json").content(first.toString()))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.conflict").doesNotExist());
+        MvcResult created = mockMvc.perform(post(path, boardId).session(session).cookie(csrf.cookie())
+                .header("X-XSRF-TOKEN", csrf.token()).contentType("application/json").content(second.toString()))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.color").value("#228844"))
+            .andExpect(jsonPath("$.conflict.title").value("First"))
+            .andExpect(jsonPath("$.conflict.userName").value("Test Owner"))
+            .andReturn();
+        String id = objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asText();
+        JsonNode day = listEvents(session, boardId, date, date);
+        assertEquals("Second", findEvent(day, "First").at("/conflict/title").asText());
+        assertEquals("First", findEvent(day, "Second").at("/conflict/title").asText());
+
+        var edit = put(path + "/{id}", boardId, id).session(session).cookie(csrf.cookie())
+            .header("X-XSRF-TOKEN", csrf.token()).contentType("application/json");
+        second.put("startTime", "10:00").put("endTime", "11:00");
+        mockMvc.perform(edit.content(second.toString()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.conflict").doesNotExist());
+        day = listEvents(session, boardId, date, date);
+        assertTrue(findEvent(day, "First").get("conflict").isNull());
+        assertTrue(findEvent(day, "Second").get("conflict").isNull());
+
+        second.put("startTime", "09:30");
+        mockMvc.perform(edit.content(second.toString()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.conflict.title").value("First"));
+    }
+
+    @Test
+    @Transactional
+    void recurringEventsCheckSharedUsersAndOccurrenceOverrides() throws Exception {
+        CsrfSession csrf = csrfSession();
+        MockHttpSession session = sessionFrom(login("owner", "1234", csrf));
+        AppUser owner = users.findByUsernameIgnoreCase("owner").orElseThrow();
+        Board board = boards.save(new Board("test-overlap", "Overlap test", false, owner));
+        AppUser yael = users.findByUsernameIgnoreCase("yael").orElseThrow();
+        AppUser dad = users.findByUsernameIgnoreCase("dad").orElseThrow();
+        memberships.save(new BoardMembership(owner, board));
+        memberships.save(new BoardMembership(yael, board));
+        memberships.save(new BoardMembership(dad, board));
+        LocalDate date = LocalDate.of(2027, 3, 1);
+        CalendarEvent duty = events.save(new CalendarEvent(
+            board, dad, "Duty", date, LocalTime.of(9, 0), LocalTime.of(10, 0),
+            CalendarEvent.Period.MORNING, CalendarEvent.Recurrence.WEEKLY, yael, null
+        ));
+        var excluded = new DutyOccurrenceAssignment(duty, date, yael);
+        excluded.exclude();
+        assignments.save(excluded);
+        String path = "/api/boards/{boardId}/events";
+        var request = objectMapper.createObjectNode()
+            .put("title", "Other duty").put("date", date.toString()).put("period", "morning")
+            .put("startTime", "09:30").put("endTime", "10:30").put("recurrence", "weekly").put("duty", true)
+            .put("assignedUserId", dad.getId().toString());
+        mockMvc.perform(post(path, board.getId()).session(session).cookie(csrf.cookie())
+                .header("X-XSRF-TOKEN", csrf.token()).contentType("application/json").content(request.toString()))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.conflict").doesNotExist());
+        request.put("title", "Shared event").put("duty", false).remove("assignedUserId");
+        request.putArray("participantIds").add(yael.getId().toString());
+        MvcResult saved = mockMvc.perform(post(path, board.getId()).session(session).cookie(csrf.cookie())
+                .header("X-XSRF-TOKEN", csrf.token()).contentType("application/json").content(request.toString()))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.conflict.date").value(date.plusWeeks(1).toString()))
+            .andExpect(jsonPath("$.conflict.userName").value(yael.getDisplayName()))
+            .andReturn();
+        String id = objectMapper.readTree(saved.getResponse().getContentAsString()).get("id").asText();
+        request.put("startTime", "10:00").put("endTime", "11:00");
+        mockMvc.perform(put(path + "/{id}/occurrences/{date}", board.getId(), id, date.plusWeeks(1))
+                .session(session).cookie(csrf.cookie()).header("X-XSRF-TOKEN", csrf.token())
+                .contentType("application/json").content(request.toString()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.conflict").doesNotExist());
+        String nextDate = date.plusWeeks(1).toString();
+        JsonNode nextWeek = listEvents(session, board.getId().toString(), nextDate, nextDate);
+        assertTrue(findEvent(nextWeek, "Duty").get("conflict").isNull());
+        String laterDate = date.plusWeeks(2).toString();
+        JsonNode laterWeek = listEvents(session, board.getId().toString(), laterDate, laterDate);
+        assertEquals("Duty", findEvent(laterWeek, "Shared event").at("/conflict/title").asText());
     }
 
     @Test
@@ -299,6 +504,7 @@ class AuthenticationFlowTest {
             LocalTime.of(9, 0), LocalTime.of(10, 0), CalendarEvent.Period.MORNING,
             null, user, null
         ));
+        retainedEvent.setParticipantIds(List.of(userId));
         LocalDate assignmentDate = LocalDate.of(2026, 12, 25);
         assignments.save(new DutyOccurrenceAssignment(retainedEvent, assignmentDate, user));
         Board ownedBoard = boards.save(new Board(
@@ -315,6 +521,7 @@ class AuthenticationFlowTest {
         org.junit.jupiter.api.Assertions.assertTrue(events.findById(createdEvent.getId()).isEmpty());
         CalendarEvent retained = events.findById(retainedEvent.getId()).orElseThrow();
         org.junit.jupiter.api.Assertions.assertNull(retained.getDefaultAssignee());
+        org.junit.jupiter.api.Assertions.assertTrue(retained.getParticipantIds().isEmpty());
         org.junit.jupiter.api.Assertions.assertTrue(
             assignments.findByEvent_IdAndOccurrenceDate(retainedEvent.getId(), assignmentDate).isEmpty()
         );

@@ -18,6 +18,8 @@ export interface Dictionary {
   pageSubtitle: string
   previousWeek: string
   nextWeek: string
+  previousMonth: string
+  nextMonth: string
   thisWeek: string
   printWeek: string
   eventCount: string
@@ -36,8 +38,15 @@ export interface Dictionary {
   newEvent: string
   editEvent: string
   itemType: string
-  oneTimeEvent: string
-  recurringDuty: string
+  eventType: string
+  repeatEvent: string
+  noDaysInRange: string
+  outsideRange: string
+  weeklyEvent: string
+  dateRange: string
+  startDate: string
+  endDate: string
+  dutyType: string
   dutyTemplate: string
   customDuty: string
   dutyFrequency: string
@@ -45,9 +54,11 @@ export interface Dictionary {
   chooseDay: string
   editThisDay: string
   responsiblePerson: string
+  eventParticipants: string
+  eventConflict: string
+  savedWithConflict: string
   unassigned: string
   daily: string
-  weekly: string
   dailyDuty: string
   weeklyDuty: string
   description: string
@@ -91,8 +102,13 @@ export interface Dictionary {
   endAfterStart: string
   deleteConfirm: string
   deleteDutyConfirm: string
+  moveConfirm: string
+  moveDutyConfirm: string
+  moveFailed: string
   deleteOccurrence: string
   deleteOccurrenceConfirm: string
+  stopFromDay: string
+  stopFromDayConfirm: string
   addDutyToList: string
   eventColor: string
   useColor: string
@@ -163,6 +179,8 @@ export const copy: Record<Language, Dictionary> = {
     pageSubtitle: 'לוח משותף לכל בני המשפחה.',
     previousWeek: 'השבוע הקודם',
     nextWeek: 'השבוע הבא',
+    previousMonth: 'החודש הקודם',
+    nextMonth: 'החודש הבא',
     thisWeek: 'השבוע',
     printWeek: 'הדפסת השבוע ל־PDF',
     eventCount: 'אירועים השבוע',
@@ -181,8 +199,15 @@ export const copy: Record<Language, Dictionary> = {
     newEvent: 'הוספת אירוע',
     editEvent: 'עריכת אירוע',
     itemType: 'סוג פריט',
-    oneTimeEvent: 'אירוע חד־פעמי',
-    recurringDuty: 'תורנות קבועה',
+    eventType: 'אירוע',
+    repeatEvent: 'אירוע חוזר',
+    noDaysInRange: 'יש לבחור לפחות יום אחד שחל בטווח התאריכים.',
+    outsideRange: 'מחוץ לטווח',
+    weeklyEvent: 'קבוע (כל שבוע)',
+    dateRange: 'טווח תאריכים',
+    startDate: 'תאריך התחלה',
+    endDate: 'תאריך סיום',
+    dutyType: 'תורנות',
     dutyTemplate: 'בחירת תורנות קיימת',
     customDuty: 'תורנות חדשה',
     dutyFrequency: 'תדירות',
@@ -190,9 +215,11 @@ export const copy: Record<Language, Dictionary> = {
     chooseDay: 'יש לבחור לפחות יום אחד.',
     editThisDay: 'עריכה ביום הזה',
     responsiblePerson: 'אחראי לתורנות',
+    eventParticipants: 'משתתפים באירוע',
+    eventConflict: 'התנגשות עם אירוע נוסף',
+    savedWithConflict: 'האירוע נשמר עם התנגשות בשעות',
     unassigned: 'לא נקבע',
     daily: 'כל יום',
-    weekly: 'פעם בשבוע, ביום שנבחר',
     dailyDuty: 'תורנות יומית',
     weeklyDuty: 'תורנות שבועית',
     description: 'תיאור',
@@ -235,9 +262,14 @@ export const copy: Record<Language, Dictionary> = {
     confirm: 'אישור',
     endAfterStart: 'שעת הסיום צריכה להיות אחרי שעת ההתחלה.',
     deleteConfirm: 'למחוק את האירוע?',
-    deleteDutyConfirm: 'למחוק את התורנות ואת כל המופעים שלה?',
+    deleteDutyConfirm: 'למחוק את כל המופעים בסדרה?',
+    moveConfirm: 'להזיז את האירוע ליום שנבחר?',
+    moveDutyConfirm: 'להזיז רק את המופע הזה ליום שנבחר?',
+    moveFailed: 'לא ניתן היה להזיז את האירוע.',
     deleteOccurrence: 'מחיקה ביום הזה',
-    deleteOccurrenceConfirm: 'למחוק את התורנות ביום הזה בלבד?',
+    deleteOccurrenceConfirm: 'למחוק את האירוע ביום הזה בלבד?',
+    stopFromDay: 'הפסקה מהיום הזה ואילך',
+    stopFromDayConfirm: 'להפסיק את הסדרה החל מהתאריך שנבחר, כולל יום זה? המופעים הקודמים יישמרו.',
     addDutyToList: 'שמירה בלוח וברשימת התורנויות',
     eventColor: 'צבע האירוע',
     useColor: 'בחירת צבע',
@@ -306,6 +338,8 @@ export const copy: Record<Language, Dictionary> = {
     pageSubtitle: 'One shared schedule for the whole family.',
     previousWeek: 'Previous week',
     nextWeek: 'Next week',
+    previousMonth: 'Previous month',
+    nextMonth: 'Next month',
     thisWeek: 'This week',
     printWeek: 'Print week to PDF',
     eventCount: 'events this week',
@@ -324,8 +358,15 @@ export const copy: Record<Language, Dictionary> = {
     newEvent: 'Add event',
     editEvent: 'Edit event',
     itemType: 'Entry type',
-    oneTimeEvent: 'One-time event',
-    recurringDuty: 'Recurring duty',
+    eventType: 'Event',
+    repeatEvent: 'Repeat event',
+    noDaysInRange: 'Choose at least one weekday within the date range.',
+    outsideRange: 'Outside range',
+    weeklyEvent: 'Recurring (every week)',
+    dateRange: 'Date range',
+    startDate: 'Start date',
+    endDate: 'End date',
+    dutyType: 'Duty',
     dutyTemplate: 'Choose an existing duty',
     customDuty: 'New duty',
     dutyFrequency: 'Repeat',
@@ -333,9 +374,11 @@ export const copy: Record<Language, Dictionary> = {
     chooseDay: 'Choose at least one day.',
     editThisDay: 'Edit this day',
     responsiblePerson: 'Responsible person',
+    eventParticipants: 'Event participants',
+    eventConflict: 'Overlapping event',
+    savedWithConflict: 'Event saved with a time conflict',
     unassigned: 'Unassigned',
     daily: 'Every day',
-    weekly: 'Weekly on the selected weekday',
     dailyDuty: 'Daily duty',
     weeklyDuty: 'Weekly duty',
     description: 'Description',
@@ -378,9 +421,14 @@ export const copy: Record<Language, Dictionary> = {
     confirm: 'OK',
     endAfterStart: 'End time must be after start time.',
     deleteConfirm: 'Delete this event?',
-    deleteDutyConfirm: 'Delete this recurring duty and all its occurrences?',
+    deleteDutyConfirm: 'Delete all occurrences in this series?',
+    moveConfirm: 'Move the event to the selected day?',
+    moveDutyConfirm: 'Move only this occurrence to the selected day?',
+    moveFailed: 'The event could not be moved.',
     deleteOccurrence: 'Delete this day',
-    deleteOccurrenceConfirm: 'Delete this duty on this day only?',
+    deleteOccurrenceConfirm: 'Delete this event on this day only?',
+    stopFromDay: 'Stop from this day onward',
+    stopFromDayConfirm: 'Stop the series on the selected date, including that day? Earlier occurrences will be kept.',
     addDutyToList: 'Save duty and add to list',
     eventColor: 'Event color',
     useColor: 'Choose a color',

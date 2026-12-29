@@ -1,18 +1,30 @@
 :root {
   font-family: "Segoe UI", Arial, sans-serif;
-  color: #1f2937;
-  background: #f5f7fb;
+  color: var(--ink);
+  background: var(--canvas);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  --ink: #202939;
-  --muted: #7a8497;
-  --brand: #5368d7;
-  --brand-soft: #eef0ff;
-  --canvas: #f5f7fb;
-  --surface: #fff;
-  --line: #e4e8f0;
+  /* Base surfaces and text */
+  --canvas: #fcf6ec;
+  --surface: #fffdf8;
+  --line: #e9dccb;
+  --ink: #382d26;
+  --muted: #705c4d;
+
+  /* Headings and actions */
+  --heading: #405937;
+  --brand: #a3452d;
+  --brand-hover: #80331f;
+  --brand-soft: #fce4d4;
+
+  /* Calendar */
+  --event-bg: var(--brand-soft);
+  --event-line: #edc1a8;
+  --duty-bg: #e6eedc;
+  --duty-line: #bdcfae;
+  --sabbath: #eceff1;
 }
 
 * {
