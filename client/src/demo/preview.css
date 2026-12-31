@@ -1,0 +1,23 @@
+.demo-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 20px;
+  padding: 9px clamp(16px, 3vw, 40px);
+  border-bottom: 1px solid var(--duty-line);
+  background: var(--duty-bg);
+  color: var(--heading);
+  font-size: 14px;
+}
+
+.demo-bar > div, .demo-bar nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 14px;
+}
+
+.demo-bar a { color: inherit; }
+.demo-bar .secondary-button { min-height: 32px; padding: 4px 12px; }
+@media print { .demo-bar { display: none; } }

@@ -75,8 +75,7 @@ export function TaskList({ board, week, members, he, presets, search, searchLoca
   const [title, setTitle] = useState('')
   const [recurring, setRecurring] = useState(false)
   const [titles, setTitles] = useState<string[]>([])
-  const [editing, setEditing] = useState<string | null>(null)
-  const [assignee, setAssignee] = useState('')
+  const [editing, setEditing] = useState<BoardTask | null>(null)
   const assigneeLabel = he ? 'אחראי המשימה' : 'Assignee'
   const unassigned = he ? 'ללא אחראי' : 'Unassigned'
   const choices: TaskChoice[] = [
@@ -109,7 +108,7 @@ export function TaskList({ board, week, members, he, presets, search, searchLoca
     setError('')
     try { await action() } catch (e) { setError(String(e)) } finally { setBusy(false) }
   }
-  function reset() { setEditing(null); setRecurring(false); setTitle(''); setAssignee('') }
+  function reset() { setEditing(null); setRecurring(false); setTitle('') }
   function replace(task: BoardTask) {
     setTasks(items => items.map(item => item.id === task.id ? task : item))
   }
@@ -122,7 +121,7 @@ export function TaskList({ board, week, members, he, presets, search, searchLoca
     const { width, height } = menu.getBoundingClientRect()
     menu.style.left = `${Math.max(8, Math.min(he ? x - width : x, innerWidth - width - 8))}px`
     menu.style.top = `${Math.max(8, Math.min(y, innerHeight - height - 8))}px`
-    menu.querySelector('button')?.focus({ preventScroll: true })
+    menu.querySelector<HTMLElement>('select, button')?.focus({ preventScroll: true })
   }
 
   return <aside className="task-list" dir={he ? 'rtl' : 'ltr'} aria-label={heading}>
@@ -132,7 +131,7 @@ export function TaskList({ board, week, members, he, presets, search, searchLoca
         e.preventDefault()
         if (!title.trim()) return
         void run(async () => {
-          if (editing) replace(await api.renameTask(board, editing, title.trim(), assignee || null, recurring))
+          if (editing) replace(await api.renameTask(board, editing.id, title.trim(), editing.assigneeId, recurring))
           else {
             const task = await api.addTask(board, week, title.trim(), null, recurring)
             setTasks(items => [...items, task])
@@ -175,25 +174,30 @@ export function TaskList({ board, week, members, he, presets, search, searchLoca
           ?? (he ? 'ללא אחראי פעיל' : 'No active assignee')}</span>
         <div popover="auto" className="event-actions" role="group" aria-label={task.title}
           onClick={e => { if ((e.target as Element).closest('button')) e.currentTarget.hidePopover() }}>
+          <label className="event-assignee">
+            {assigneeLabel}
+            <select aria-label={`${assigneeLabel}: ${task.title}`} value={task.assigneeId ?? ''}
+              onChange={e => {
+                const assigneeId = e.target.value || null
+                e.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover()
+                void run(async () => replace(await api.renameTask(
+                  board, task.id, task.title, assigneeId, Boolean(task.recurring),
+                )))
+              }}>
+              <option value="">{unassigned}</option>
+              {members.map(member => <option key={member.id} value={member.id}>{member.displayName}</option>)}
+            </select>
+          </label>
           {[true, false].map(done => {
             const label = done ? (he ? 'בוצע' : 'Done') : (he ? 'טרם בוצע' : 'To do')
             return <button key={String(done)} aria-label={label} title={label} aria-pressed={(task.recurring ? task.completedWeeks.includes(week) : task.done) === done}
               onClick={() => void run(async () => replace(await api.markTask(board, task.id, week, done)))}>{label}</button>
           })}
-          <span className="task-assignee-label">{assigneeLabel}</span>
-          <button aria-pressed={!task.assigneeId}
-            onClick={() => void run(async () => replace(await api.renameTask(board, task.id, task.title, null, Boolean(task.recurring))))}>
-            {unassigned}
-          </button>
-          {members.map(member => <button key={member.id} aria-pressed={task.assigneeId === member.id}
-            onClick={() => void run(async () => replace(await api.renameTask(board, task.id, task.title, member.id, Boolean(task.recurring))))}>
-            {member.displayName}
-          </button>)}
-          <button onClick={() => { setTitle(task.title); setEditing(task.id); setRecurring(Boolean(task.recurring)); setAssignee(members.find(member => member.id === task.assigneeId)?.id ?? '') }}>{he ? 'עריכה' : 'Edit'}</button>
+          <button onClick={() => { setTitle(task.title); setEditing(task); setRecurring(Boolean(task.recurring)) }}>{he ? 'עריכה' : 'Edit'}</button>
           <button onClick={() => void run(async () => {
             await api.removeTask(board, task.id)
             setTasks(items => items.filter(item => item.id !== task.id))
-            if (editing === task.id) reset()
+            if (editing?.id === task.id) reset()
           })}>{he ? 'מחיקה' : 'Remove'}</button>
         </div>
       </li>)}</ul>

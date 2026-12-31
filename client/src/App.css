@@ -1933,13 +1933,6 @@ input:disabled {
 .task-list fieldset { border: 0; min-width: 0; padding: 0; margin: 0; }
 .task-list .event-actions:popover-open { display: grid; gap: 5px; }
 .task-list .event-actions button { text-align: start; }
-.task-list .task-assignee-label {
-  padding-block-start: 5px;
-  border-block-start: 1px solid var(--line);
-  color: var(--muted);
-  font-size: .82rem;
-  font-weight: 700;
-}
 .task-list input { min-width: 0; }
 .task-list select { max-width: 100%; }
 .task-list button, .task-list select, .task-list input { padding: 5px 8px; border-radius: 6px; border: 1px solid var(--line); background: white; font: inherit; }

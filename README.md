@@ -6,6 +6,19 @@ their boards, coordinate weekly duties, and use the board chatbot to plan events
 מערכת לוחות עם הרשאות ותצוגת יומן שבועית, המתוכננת כפרויקט לימודי המבוסס על
 Java ו־Spring Boot.
 
+## Try the board before installing
+
+Download [ui-preview.html](./ui-preview.html) using **Download raw file** on GitHub,
+then open it in your browser. The demo opens on the current week with a sample
+family board. Select an empty calendar slot to add an event. Right-click an
+event (or press and hold on touchscreens) to open its actions. Changes stay
+in the current tab. **Reset demo** restores the sample data.
+The demo includes guided chat and print to PDF. Live AI and email delivery
+use the installed server.
+
+The demo uses the same React components as the installed board. After changing
+the client, run `npm run build:demo` from `client/` to refresh the standalone file.
+
 ## Board chatbot
 
 Open the chat on a board and ask “What’s on today?” to see that board’s schedule.

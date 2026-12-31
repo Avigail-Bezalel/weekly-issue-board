@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import { BoardAnimal, useBoardDisplay } from './BoardDisplay'
 import { StickerBoard } from './StickerBoard'
 import { TaskList } from './TaskList'
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { api, ApiError, type Account, type Board, type BoardMember, type DutyTemplate, type ManagedAccount } from './api'
 import { copy, type Dictionary } from './copy'
 import {
@@ -71,11 +71,12 @@ function periodForTime(value: string): PeriodKey {
 }
 
 function preferredBoardId(availableBoards: Board[]): string {
-  const requested = new URLSearchParams(window.location.search).get('board')
+  const location = window.location
+  const requested = new URLSearchParams(location.protocol === 'file:' ? location.hash.slice(1) : location.search).get('board')
   return availableBoards.find((board) => board.id === requested)?.id ?? availableBoards[0]?.id ?? ''
 }
 
-function App() {
+function App({ previewBar }: { previewBar?: (language: Language, signedOut?: boolean) => ReactNode }) {
   const [language, setLanguage] = useState<Language>('he')
   const [calendarSystem, setCalendarSystem] = useState<CalendarSystem>('hebrew')
   const [dayIndex, setDayIndex] = useState(() => new Date().getDay())
@@ -93,7 +94,7 @@ function App() {
   const saveToListOnConfirm = useRef(false)
   const [boardId, setBoardId] = useState<BoardId>('')
   const [activePage, setActivePage] = useState<'calendar' | 'members' | 'display'>('calendar')
-  const { preferences, toggle } = useBoardDisplay(account?.id)
+  const { preferences, toggle } = useBoardDisplay(account?.id, Boolean(previewBar))
   const displayTitle = language === 'he' ? 'הגדרות תצוגה' : 'Display settings'
   const [events, setEvents] = useState<CalendarEvent[]>([])
   const [eventsLoading, setEventsLoading] = useState(false)
@@ -395,6 +396,11 @@ function App() {
   function selectBoard(nextBoardId: string) {
     setBoardId(nextBoardId)
     const url = new URL(window.location.href)
+    if (url.protocol === 'file:') {
+      url.hash = new URLSearchParams({ board: nextBoardId }).toString()
+      window.history.replaceState(null, '', url)
+      return
+    }
     if (nextBoardId) url.searchParams.set('board', nextBoardId)
     else url.searchParams.delete('board')
     window.history.replaceState(null, '', url)
@@ -716,8 +722,12 @@ function App() {
     )
   }
 
+  function withPreviewBar(page: ReactNode) {
+    return <>{previewBar?.(language, authState === 'signed-out')}{page}</>
+  }
+
   if (authState === 'signed-out') {
-    return (
+    return withPreviewBar(
       <LoginScreen
         language={language}
         onLanguageChange={setLanguage}
@@ -728,7 +738,7 @@ function App() {
   }
 
   if (account?.pinChangeRequired) {
-    return (
+    return withPreviewBar(
       <ChangePinScreen
         language={language}
         onLanguageChange={setLanguage}
@@ -739,7 +749,7 @@ function App() {
     )
   }
 
-  return (
+  return withPreviewBar(
     <div className={`app-shell ${language === 'he' ? 'is-hebrew' : 'is-english'}`}>
       <aside className="sidebar">
         <div className="brand">
@@ -930,8 +940,8 @@ function App() {
                         }}
                         onDrop={(e) => {
                           e.preventDefault()
-                          const eventId = e.dataTransfer.getData('text/plain')
-                          const event = visibleEvents.find((item) => item.id === eventId)
+                          const draggedCard = e.dataTransfer.getData('text/plain')
+                          const event = visibleEvents.find((item) => cardId(item) === draggedCard && item.creatorId === account?.id)
                           if (event) void moveEventToDate(event, dateKey)
                         }}
                         onClick={(clickEvent) => {
@@ -1209,6 +1219,9 @@ function App() {
           <section className="dialog-card share-dialog" role="dialog" aria-modal="true" aria-labelledby="boardShareTitle">
             <h2 id="boardShareTitle">{t.shareBoard}</h2>
             <p className="share-summary">{getBoardName(activeBoard)} · {weekStartKey} – {weekEndKey}</p>
+            {previewBar ? <p className="share-help">{language === 'he'
+              ? 'אפשר לשמור את השבוע כקובץ PDF דרך חלון ההדפסה. שיתוף בקישור ובדוא״ל זמין בלוח המותקן.'
+              : 'Save this week as a PDF using the print dialog. Email and link sharing are available on the installed board.'}</p> : <>
             <p className="share-help">{t.boardEmailDescription}</p>
             <form onSubmit={(event) => void sendBoardEmail(event)}>
               <label className="form-field">
@@ -1230,16 +1243,19 @@ function App() {
               <a className="secondary-button share-option" href={boardShareMailto}>{t.openEmailApp}</a>
             </div>
             <p className="share-help">{t.boardShareDraftNote}</p>
+            </>}
             <button className="secondary-button" type="button" disabled={eventsLoading || printing}
               onClick={() => { setBoardShareOpen(false); setPrinting(true) }}>{t.saveBoardPdf}</button>
+            {!previewBar && <>
             <p className="share-help">{t.attachPdfNote}</p>
             <label className="form-field share-link-field">
               <span>{t.boardLink}</span>
               <input ref={boardShareInput} type="text" value={boardShareUrl.toString()} readOnly onFocus={(event) => event.currentTarget.select()} />
             </label>
             {boardShareIsLocal && <p className="future-note">{t.boardLocalLinkNote}</p>}
+            </>}
             <div className="dialog-actions">
-              <button className="primary-button" type="button" onClick={() => void copyBoardShareUrl()}>{t.copyBoardLink}</button>
+              {!previewBar && <button className="primary-button" type="button" onClick={() => void copyBoardShareUrl()}>{t.copyBoardLink}</button>}
               <button className="secondary-button" type="button" disabled={boardShareSending} onClick={() => setBoardShareOpen(false)}>{t.close}</button>
             </div>
           </section>
@@ -1537,11 +1553,11 @@ function EventCard({
       className={`event-card${event.duty ? ' is-duty' : ''}${event.color ? ' has-event-color' : ''}${isSearchMatch ? ' search-match' : ''}${event.conflict ? ' has-conflict' : ''}`}
       style={event.color ? { '--event-color': event.color } as CSSProperties : undefined}
       tabIndex={0}
-      draggable
+      draggable={isOwner}
       onDragStart={(e) => {
         e.dataTransfer.effectAllowed = 'move'
         e.dataTransfer.setData('text/event-id', event.id)
-        e.dataTransfer.setData('text/plain', event.id)
+        e.dataTransfer.setData('text/plain', cardId(event))
       }}
       onContextMenu={(e) => {
         e.preventDefault()

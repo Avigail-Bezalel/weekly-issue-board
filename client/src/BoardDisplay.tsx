@@ -3,19 +3,23 @@ import { useEffect, useRef, useState } from 'react'
 const defaults = { butterflies: false, squirrel: false, events: true, hideStickers: false, hideCreators: false, hideDutyFrequency: false, groupByUser: false }
 type Preferences = typeof defaults
 
-export function useBoardDisplay(userId?: string) {
+export function useBoardDisplay(userId?: string, tabOnly = false) {
   const key = 'board-display:' + userId
   const [changes, setChanges] = useState<Record<string, Preferences>>({})
   let preferences = changes[key]
   if (!preferences) {
     try {
-      preferences = { ...defaults, ...JSON.parse(localStorage.getItem(key) || '{}') }
+      const storage = tabOnly ? sessionStorage : localStorage
+      preferences = { ...defaults, ...JSON.parse(storage.getItem(key) || '{}') }
     } catch { preferences = defaults }
   }
   function toggle(name: keyof Preferences) {
     const next = { ...preferences, [name]: !preferences[name] }
     setChanges(current => ({ ...current, [key]: next }))
-    try { localStorage.setItem(key, JSON.stringify(next)) } catch { /* Keep session preferences. */ }
+    try {
+      const storage = tabOnly ? sessionStorage : localStorage
+      storage.setItem(key, JSON.stringify(next))
+    } catch { /* Keep session preferences. */ }
   }
   return { preferences, toggle }
 }
